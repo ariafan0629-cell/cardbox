@@ -504,6 +504,8 @@ const CRM = (() => {
     };
     editMode();
     const draw=()=>{
+      const overview=!selector.value&&!editing;
+      stage.classList.toggle("graph-overview",overview);
       const w=stage.clientWidth,h=stage.clientHeight,dpr=devicePixelRatio||1;
       if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
@@ -514,16 +516,25 @@ const CRM = (() => {
       const total=Math.max(1,Math.ceil(filtered.length/8));
       page=Math.max(0,Math.min(total-1,page));
       const group=filtered.slice(page*8,page*8+8), nodes=new Map();
-      const center={x:w/2+ox,y:h/2+oy};
+      const center={x:w/2+ox,y:(overview?(h+92)/2:h/2)+oy};
+      const radiusY=(h-(overview?92:0))/2-43;
       group.forEach((c,i)=>{
         const a=2*Math.PI*i/group.length-Math.PI/2;
-        nodes.set(c.id,{x:center.x+Math.cos(a)*Math.max(50,w/2-45)*scale,y:center.y+Math.sin(a)*(h/2-43)*scale});
+        nodes.set(c.id,{x:center.x+Math.cos(a)*Math.max(50,w/2-45)*scale,y:center.y+Math.sin(a)*radiusY*scale});
       });
       const edge=(a,b,dashed)=>{
         ctx.setLineDash(dashed?[5,4]:[]);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
       };
       ctx.strokeStyle=getComputedStyle(stage).getPropertyValue("--muted");ctx.lineWidth=1.5;
       group.filter(c=>!editing||linked.has(c.id)).forEach(c=>edge(center,nodes.get(c.id),false));
+      const shownGroups=overview?list("events").map(r=>({r,visible:[...initial(r.id)].filter(id=>nodes.has(id))}))
+        .sort((a,b)=>b.visible.length-a.visible.length||a.r.name.localeCompare(b.r.name,"zh-Hant")).slice(0,Math.max(1,Math.floor(w/73))):[];
+      ctx.strokeStyle=getComputedStyle(stage).getPropertyValue("--graph-group-edge").trim()||"#548c7f";
+      shownGroups.forEach((item,i)=>{
+        item.pos={x:center.x+((i+.5)*w/shownGroups.length-w/2)*scale,y:center.y+(42-(h+92)/2)*scale};
+        item.visible.forEach(id=>edge(item.pos,nodes.get(id),false));
+      });
+      ctx.strokeStyle=getComputedStyle(stage).getPropertyValue("--muted");
       const intros=[];
       group.forEach(c=>{
         const intro=person(info(c).introducer);
@@ -535,9 +546,9 @@ const CRM = (() => {
       layer.innerHTML=`<div class="graph-bubble graph-center" style="${pos(center)}"><strong>${esc(project?.name||"自己")}</strong></div>${group.map(c=>{
         const subtitle=orgsOf(c)[0]?.title||info(c).relationships?.[0]||"";
         return `<button class="graph-bubble" type="button" style="${pos(nodes.get(c.id))}" ${editing?`data-link-id="${esc(c.id)}" aria-pressed="${linked.has(c.id)}"`:`data-crm="person:${esc(c.id)}"`}><strong>${esc(name(c))}</strong>${subtitle?`<small>${esc(subtitle)}</small>`:""}</button>`;
-      }).join("")}`;
+      }).join("")}${shownGroups.map(({r,pos:point})=>`<button class="graph-bubble graph-group" type="button" data-graph-group="${esc(r.id)}" style="${pos(point)}"><strong>${esc(r.name)}</strong><small>${(r.kind==="project"?"專案":"活動")}</small></button>`).join("")}`;
       $("#crmGraphLinks").innerHTML=editing?"":intros.join("");
-      $("#crmGraphLabel").textContent=editing?`已連線 ${linked.size} 位・點泡泡增減連線・第 ${page+1} / ${total} 組`:`第 ${page+1} / ${total} 組・共 ${filtered.length} 位・虛線為介紹關係`;
+      $("#crmGraphLabel").textContent=editing?`已連線 ${linked.size} 位・點泡泡增減連線・第 ${page+1} / ${total} 組`:`第 ${page+1} / ${total} 組・共 ${filtered.length} 位${shownGroups.length?"・綠線為活動或專案":""}・虛線為介紹關係`;
     };
     filters.onchange=()=>{page=0;editMode();draw()};
     search.oninput=()=>{page=0;draw()};
@@ -545,6 +556,8 @@ const CRM = (() => {
     edit.onclick=()=>graph(selector.value,true);
     cancel.onclick=()=>graph(selector.value);
     layer.onclick=e=>{
+      const group=e.target.closest("[data-graph-group]");
+      if(group){selector.value=group.dataset.graphGroup;filters.onchange();return}
       const target=e.target.closest("[data-link-id]");
       if(!target)return;
       const id=target.dataset.linkId;

@@ -81,3 +81,7 @@ main.gutter .inner{padding-block:12px calc(145px + env(safe-area-inset-bottom,0p
 .crm-title-actions{margin:8px 0}
 @media(min-width:650px){.crm-form{grid-template-columns:repeat(2,minmax(0,1fr))}.crm-form>details,.crm-form>.crm-actions,.crm-form>.crm-row{grid-column:1/-1}}
 
+
+.crm-graph.graph-overview{height:432px;--graph-group-edge:#417b70}
+.crm-nodes .graph-group{width:65px;height:65px;border-color:var(--graph-group-edge);background:var(--surface)}
+@media(prefers-color-scheme:dark){.crm-graph.graph-overview{--graph-group-edge:#7cb6a7}}
