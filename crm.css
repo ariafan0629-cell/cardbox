@@ -1,9 +1,9 @@
 :root{--home-width:690px;--home-gutter:clamp(16px,4.6vw,30px);--attention:#8c471f;--favorite:#856a28}
 @media(prefers-color-scheme:dark){:root{--attention:#e5a578;--favorite:#dfbe68}}
-.brand,.bar,main.gutter{width:min(100%,var(--home-width));margin-inline:auto;padding-inline:var(--home-gutter)}
-.brand{background:transparent;margin-block-start:18px}
-.brand .inner{align-items:flex-start;gap:11px;padding:16px;border-radius:13px;background:#111216;min-height:82px}
-.brand img{width:33px;height:33px;object-fit:contain}
+.bar,main.gutter{width:min(100%,var(--home-width));margin-inline:auto;padding-inline:var(--home-gutter)}
+.brand{width:100%;background:#111216;padding-inline:var(--home-gutter)}
+.brand .inner{max-width:calc(var(--home-width) - 2 * var(--home-gutter));align-items:center;gap:11px;padding-block:14px;min-height:72px}
+.brand img{width:38px;height:38px;object-fit:contain;border-radius:7px;flex:none;filter:none}
 .brand h1{font-size:1.3rem;letter-spacing:.06em}
 .brand .sub{font-size:.8rem;letter-spacing:0;margin-top:3px}
 .brand .count{display:none}
@@ -54,7 +54,7 @@ main.gutter .inner{padding-block:12px calc(145px + env(safe-area-inset-bottom,0p
 .crm-nav button{display:grid;justify-items:center;align-content:center;gap:1px;min-height:45px;padding:0;border:0;background:transparent;color:var(--muted);font-size:.78rem}
 .crm-nav button[aria-current=page]{color:var(--ink);font-weight:700}
 .crm-tagfield [aria-pressed=true]{background:var(--ind-bg);color:var(--ind-fg)}
-@media(min-width:600px){.brand .inner{padding:20px}.contact-item .bcard{padding:15px;min-height:123px}.card-favorite{top:8px;right:8px}}
+@media(min-width:600px){.brand .inner{padding-block:17px}.contact-item .bcard{padding:15px;min-height:123px}.card-favorite{top:8px;right:8px}}
 
 .crm-panel,.crm-body,.crm-form{display:grid;gap:9px;min-width:0}
 .crm-panel{padding-block:4px 12px}
@@ -103,3 +103,5 @@ main.gutter .inner{padding-block:12px calc(145px + env(safe-area-inset-bottom,0p
 .graph-legend .graph-dotted::before{border-top-style:dotted}
 #graphTools{border:1px solid var(--line);border-radius:8px;padding:8px}
 #graphTools .crm-actions{align-items:end}
+
+.crm-duplicate{border:1px solid var(--line);border-left:3px solid var(--attention);border-radius:8px;padding:10px;display:grid;gap:8px}

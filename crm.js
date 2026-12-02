@@ -459,24 +459,6 @@ const CRM = (() => {
   }
 
 
-  const offers = c => [...new Map([
-    ...indsOf(c).map(v=>["產業",v]),...(c.skills||[]).map(v=>["專長",v]),
-    ...(info(c).resources||[]).map(v=>["資源",v]),...(info(c).collaboration||[]).map(v=>["合作方向",v])
-  ].map(item=>[item.join("\0"),item])).values()];
-  function matching() {
-    panel("資源媒合",`<form id="crmMatch" class="crm-form">${input("query","搜尋需求，例如網站開發")}${select("person","或比對這位人脈的需求",people(),"","選擇人脈")}<button class="btn primary" type="submit">比對</button></form><div id="crmMatchResults"></div>`);
-    $("#crmMatch").onsubmit=e=>{
-      e.preventDefault();
-      const d=new FormData(e.currentTarget), who=person(d.get("person")), q=d.get("query").trim();
-      const queries=q?[q]:info(who).needs||[];
-      if(!queries.length){$("#crmMatchResults").innerHTML=blank("請輸入需求，或選擇有需求標籤的人脈");return}
-      const hits=cards.filter(c=>c.id!==who?.id).map(c=>({c,why:offers(c).flatMap(([type,value])=>queries.filter(query=>{
-        const words=norm(query).split(/\s+/);
-        return words.every(w=>norm(value).includes(w))||(!q&&norm(value).length>=2&&norm(query).includes(norm(value)));
-      }).map(query=>type+" "+value+(q?"":" ↔ 需求 "+query)))})).filter(r=>r.why.length).sort((a,b)=>b.why.length-a.why.length);
-      $("#crmMatchResults").innerHTML=hits.map(r=>row(name(r.c),unique(r.why).join("\n"),link(r.c))).join("")||blank("沒有符合已記錄標籤的人脈");
-    };
-  }
   function graphProject() {
     form("新增人脈網專案",input("name","專案名稱","","text",'required maxlength="80"'),async data=>{
       const name=data.name.trim();
@@ -655,13 +637,17 @@ const CRM = (() => {
     if(names(a).some(v=>names(b).includes(v))&&firms(a).some(v=>firms(b).includes(v)))reasons.push("相同姓名及公司");
     return reasons;
   }
-  function duplicates() {
-    const rows=[];
-    for(let i=0;i<cards.length;i++)for(let j=i+1;j<cards.length;j++){
-      const a=cards[i],b=cards[j],why=duplicateReasons(a,b);
-      if(why.length)rows.push(row(name(a)+" ／ "+name(b),why.join("、"),link(a)+link(b)+button("檢視合併","merge:"+a.id+"~"+b.id)));
-    }
-    panel("可能重複的人脈",rows.join("")||blank("未發現可能重複的人脈"));
+  function duplicateCandidates(entry) {
+    return cards.filter(c=>c.id!==entry.id).map(contact=>({contact,reasons:duplicateReasons(entry,contact)})).filter(r=>r.reasons.length);
+  }
+  function duplicateRows(candidates, actions=()=> "") {
+    return candidates.map(({contact,reasons})=>row(name(contact),[orgLabel(orgsOf(contact)[0]||{}),reasons.join("、")].filter(Boolean).join("・"),actions(contact))).join("");
+  }
+  function duplicateWarning(candidates) {
+    return `<strong>疑似重複人脈</strong><div class="crm-body">${duplicateRows(candidates)}</div><div class="crm-actions"><button class="btn" type="button" data-return-edit>返回修改</button><button class="btn primary" type="button" data-continue-add>繼續新增</button></div>`;
+  }
+  function reviewDuplicates(entry) {
+    panel("疑似重複人脈",duplicateRows(duplicateCandidates(entry),contact=>link(contact)+button("檢視合併","merge:"+entry.id+"~"+contact.id))||blank("目前無相符人脈"));
   }
   function mergeForm(first,second) {
     if(!first||!second)return;
@@ -669,7 +655,7 @@ const CRM = (() => {
       +row("合併內容","合併照片、備註、標籤、互動、活動及待辦。若主要資料有不同值，原值將保留在合併備註。")
       +select("keep","保留哪張作為主要名片",[[first.id,name(first)+"・"+[first.phone,first.email,orgLabel(orgsOf(first)[0]||{})].filter(Boolean).join("・")],[second.id,name(second)+"・"+[second.phone,second.email,orgLabel(orgsOf(second)[0]||{})].filter(Boolean).join("・")]],first.id,null)
       +check("confirm","確認合併這兩張名片"),
-      async d=>{if(!d.confirm)throw Error("請勾選確認");const keep=d.keep===first.id?first:second;await mergeContacts(keep,keep===first?second:first);openPerson(keep.id);toast("已合併人脈")},duplicates);
+      async d=>{if(!d.confirm)throw Error("請勾選確認");const keep=d.keep===first.id?first:second;await mergeContacts(keep,keep===first?second:first);openPerson(keep.id);toast("已合併人脈")},()=>reviewDuplicates(first));
   }
   const distinctObjects = rows => [...new Map(rows.map(r=>[JSON.stringify(r),r])).values()];
   async function mergeContacts(a,b) {
@@ -739,34 +725,6 @@ const CRM = (() => {
     const a=document.createElement("a");a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),5000);
   }
-  function vcard(key) {
-    const selected=key?[person(key)].filter(Boolean):cards;
-    const lines=selected.flatMap(c=>{
-      const o=orgsOf(c)[0]||{};
-      return ["BEGIN:VCARD","VERSION:3.0","FN:"+escapeFile(name(c)),"N:;"+escapeFile(name(c))+";;;","UID:"+escapeFile(c.id),
-        ...[["ORG",orgLabel(o)],["TITLE",o.title],["TEL",c.phone],["EMAIL",c.email],["X-LINE",c.lineId],["BDAY",c.birthday?.startsWith("0000")?"":c.birthday],["NOTE",c.notes]].filter(([,v])=>v).map(([k,v])=>k+":"+escapeFile(v)),
-        ...(c.socials||[]).filter(s=>/^https?:\/\//i.test(s.handle)).map(s=>"URL:"+escapeFile(s.handle)),"END:VCARD"];
-    });
-    if(!lines.length){toast("目前沒有可匯出的聯絡人");return}
-    download("CardBox-"+now()+".vcf",lines.map(fold).join("\r\n")+"\r\n","text/vcard;charset=utf-8");
-  }
-  async function importVcard(file) {
-    const raw=(await file.text()).replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").replace(/\n[ \t]/g,"");
-    const entries=raw.match(/^BEGIN:VCARD\b[\s\S]*?^END:VCARD\b/gim)||[];
-    if(!entries.length)throw Error("找不到有效的 vCard 聯絡人");
-    let added=0,skipped=0;
-    for(const entry of entries){
-      const parsed=parseQR([entry]);
-      const unescape=v=>v.replace(/\\([nN;,\\])/g,(_,ch)=>ch.toLowerCase()==="n"?"\n":ch);
-      const notes=Array.from(entry.matchAll(/^NOTE(?:;[^:]*)?:(.*)$/gim),m=>unescape(m[1])).join("\n");
-      const c={...parsed,id:"c"+id(),createdAt:Date.now(),notes,skills:[]};
-      const birthday=entry.match(/^BDAY(?:;[^:]*)?:(\d{4})-?(\d{2})-?(\d{2})/im);
-      if(birthday)c.birthday=birthday.slice(1).join("-");
-      if(!c.name&&!c.nameEn&&!c.phone&&!c.email&&!c.orgs.length){skipped++;continue}
-      await dbPut(c);added++;
-    }
-    await reload();toast(`已匯入 ${added} 位聯絡人${skipped?"・略過 "+skipped+" 筆":""}`);
-  }
   function ics(rows) {
     const dated=rows.filter(r=>r.date);
     if(!dated.length){toast("目前沒有設定日期的待辦");return}
@@ -779,11 +737,6 @@ const CRM = (() => {
     }
     lines.push("END:VCALENDAR");
     download("CardBox-"+now()+".ics",lines.map(fold).join("\r\n")+"\r\n","text/calendar;charset=utf-8");
-  }
-  function more() {
-    panel("更多",`<div class="menu-list">${button("資源媒合","match")}${button("人脈網","graph")}${button("可能重複的人脈","duplicates")}${button("同步與備份","sync")}${button("匯出 vCard 聯絡人","vcard")}
-    <span class="btn filebtn">匯入 vCard 聯絡人<input id="crmVcardImport" type="file" accept=".vcf,.vcard,text/vcard" aria-label="匯入 vCard 聯絡人"></span></div>`);
-    $("#crmVcardImport").onchange=async ev=>{try{if(ev.target.files[0])await importVcard(ev.target.files[0])}catch(err){toast(err.message)}};
   }
   function reset(month=false) {
     filters=month?{month:true}:{};
@@ -858,13 +811,9 @@ const CRM = (() => {
         if(r&&!r.deleted)download(r.name,await attachmentBlob(r),"application/octet-stream");return;
       }
       case "inbox":return showInbox();
-      case "more":return more();
       case "sync":return showMenu();
-      case "match":return matching();
       case "graph":return graph();
-      case "duplicates":return duplicates();
       case "merge":return mergeForm(c,person(b));
-      case "vcard":return vcard(a);
     }
   }
   document.addEventListener("click",e=>{
@@ -879,6 +828,6 @@ const CRM = (() => {
       return k==="introducer"?person(v)?name(person(v)):"":Array.isArray(v)?v.join("、"):typeof v==="boolean"?v?"是":"否":v;
     }]),["最後聯繫日期",last],["未完成待辦數",c=>activeTasks().filter(r=>r.contactId===c.id).length]];
   }
-  return {connect,migrate,backup,restore,matches,search,compare,home,info,profileFields,profileChanges,rememberProfileLabels,bindProfileFields,lastContactLabel,detail,section,orgHistory,memoPicker,removeContact,finishEventContact,eventPage,eventPrefill,csvColumns,more,button,canCache:()=>!Object.values(filters).some(Boolean)&&sort==="added"};
+  return {connect,migrate,backup,restore,matches,search,compare,home,info,profileFields,profileChanges,rememberProfileLabels,bindProfileFields,lastContactLabel,detail,section,orgHistory,memoPicker,removeContact,finishEventContact,eventPage,eventPrefill,csvColumns,duplicateCandidates,duplicateWarning,reviewDuplicates,button,canCache:()=>!Object.values(filters).some(Boolean)&&sort==="added"};
 })();
 
