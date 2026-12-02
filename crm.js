@@ -104,7 +104,7 @@ const CRM = (() => {
   }
   async function restore(rows) {
     if(!Array.isArray(rows))return;
-    const valid=rows.filter(r=>r&&collections.includes(r.type)&&typeof r.id==="string"&&/^[\w-]+$/.test(r.id));
+    const valid=rows.filter(r=>r&&collections.includes(r.type)&&typeof r.id==="string"&&/^[\w%-]+$/.test(r.id));
     let batch=[], bytes=0;
     for(const r of valid){
       const size=new TextEncoder().encode(JSON.stringify(r)).length;
@@ -451,7 +451,7 @@ const CRM = (() => {
   }
   async function removeContact(c) {
     const patch=cards.filter(p=>info(p).introducer===c.id).map(p=>updateContact(p,{introducer:""}));
-    const recordsToDelete=[...byContact("interactions",c.id),...byContact("tasks",c.id),...byContact("members",c.id),...byContact("history",c.id)];
+    const recordsToDelete=[...byContact("interactions",c.id),...byContact("tasks",c.id),...byContact("members",c.id),...connections().filter(r=>r.peerId===c.id),...byContact("history",c.id)];
     const attachments=recordsToDelete.flatMap(r=>r.attachments||[]).flatMap(discardAttachment);
     const rows=[...recordsToDelete.map(r=>({type:r.type,id:r.id,deleted:true})),...attachments];
     for(let i=0;i<rows.length;i+=200)await save(rows.slice(i,i+200));
@@ -485,21 +485,50 @@ const CRM = (() => {
       graph(project.id,true);
     },()=>graph());
   }
+  const lineKinds={partner:["合作","#258455"],referral:["引薦","#8750ab"],customer:["商務往來","#286ba6"],friend:["朋友","#a65d23"]};
+  const bubbleKinds={investor:["投資人","green"],lead:["潛在客戶","red"],partner:["合作夥伴","teal"],client:["客戶","blue"],advisor:["顧問","purple"],friend:["朋友","amber"]};
+  const connections=()=>list("members",r=>r.peerId&&Object.hasOwn(lineKinds,r.relation));
+  const pair=(a,b)=>[a,b].sort();
+  const connectionId=(a,b)=>"edge_"+pair(a,b).map(v=>encodeURIComponent(v).replaceAll("_","%5F")).join("_");
+  const connection=(a,b)=>connections().find(r=>pair(r.contactId,r.peerId).join("\0")===pair(a,b).join("\0"));
+  function bubbleKind(c) {
+    const x=info(c);
+    if(Object.hasOwn(bubbleKinds,x.bubble))return x.bubble;
+    if(x.bubble==="neutral")return "";
+    return Object.keys(bubbleKinds).find(k=>x.relationships?.includes(bubbleKinds[k][0]))||"";
+  }
   function graph(selected="", editing=false) {
     panel("人脈網",`<form id="crmGraphFilters" class="crm-form">${select("industry","產業",allIndustries(),"","全部")}${select("rel","關係",unique([...relationships,...cards.flatMap(c=>info(c).relationships||[])]),"","全部")}${select("event","專案或活動",list("events").map(r=>[r.id,r.name]),selected,"全部人脈")}</form>
-      <div class="crm-actions">${button("新增專案","graph-new","primary")}<button class="btn" type="button" id="graphEdit">編輯連線</button><button class="btn primary" type="button" id="graphSave" hidden>儲存連線</button><button class="btn" type="button" id="graphCancel" hidden>取消</button></div>
+      <div class="crm-actions">${button("新增專案","graph-new","primary")}<button class="btn" type="button" id="graphPeopleEdit" aria-pressed="false">編輯</button><button class="btn" type="button" id="graphEdit">編輯專案成員</button><button class="btn primary" type="button" id="graphSave" hidden>儲存連線</button><button class="btn" type="button" id="graphCancel" hidden>取消</button></div>
+      <div id="graphTools" hidden><div id="graphPicked" role="status"></div><div class="crm-actions">${select("bubble","泡泡顏色",[["auto","依關係自動"],["neutral","灰色"],...Object.entries(bubbleKinds).map(([k,[label,color]])=>[k,label+"・"+({green:"綠色",red:"紅色",teal:"青綠",blue:"藍色",purple:"紫色",amber:"橙色"})[color]])],"auto",null)}<button id="bubbleSave" type="button" class="btn" disabled>套用顏色</button>${select("line","關係線",Object.entries(lineKinds).map(([k,[label]])=>[k,label]),"partner",null)}<button id="lineSave" type="button" class="btn primary" disabled>儲存關係線</button><button id="lineDelete" type="button" class="btn danger" hidden>移除關係線</button><button id="graphPair" type="button" class="btn" hidden>查看選取</button><button id="graphClear" type="button" class="btn">清除選取</button></div></div>
       <label class="f" id="graphSearch" hidden>搜尋要連線的人脈<input type="search" placeholder="姓名、公司或職稱"></label>
       <div class="crm-actions">${button("放大","graph-in")}${button("縮小","graph-out")}${button("重設視角","graph-reset")}${button("上一組","graph-prev")}${button("下一組","graph-next")}</div>
-      <p class="hint" id="crmGraphLabel"></p><div id="crmGraph" class="crm-graph"><canvas aria-hidden="true"></canvas><div class="crm-nodes"></div></div><div id="crmGraphLinks" class="crm-actions"></div>`);
+      <p class="hint" id="crmGraphLabel"></p><div id="crmGraph" class="crm-graph"><canvas aria-hidden="true"></canvas><div class="crm-nodes"></div></div><div class="graph-legend"><span class="graph-dashed">專案／活動</span>${Object.values(lineKinds).map(([label,color])=>`<span style="--legend-color:${color}">${label}</span>`).join("")}<span class="graph-dotted">名片介紹人</span></div><div id="crmGraphLinks" class="crm-actions"></div>`);
     const stage=$("#crmGraph"), canvas=stage.querySelector("canvas"), layer=stage.querySelector(".crm-nodes"), ctx=canvas.getContext("2d");
     const filters=$("#crmGraphFilters"), selector=filters.elements.event;
     const edit=$("#graphEdit"), saveButton=$("#graphSave"), cancel=$("#graphCancel"), search=$("#graphSearch");
     const members=key=>list("members",r=>r.eventId===key);
     const initial=key=>new Set(members(key).map(r=>r.contactId));
-    let original=initial(selected), linked=new Set(original);
+    const original=initial(selected), linked=new Set(original);
+    const tools=$("#graphTools"), peopleEdit=$("#graphPeopleEdit"), bubbleSelect=tools.querySelector("[name=bubble]"), lineSelect=tools.querySelector("[name=line]");
+    const bubbleSave=$("#bubbleSave"), lineSave=$("#lineSave"), lineDelete=$("#lineDelete");
+    let peopleEditing=false, picked=[], focusPair=false;
+    const refreshTools=()=>{
+      if(picked.length!==2)focusPair=false;
+      $("#graphPair").textContent=focusPair?"返回全部泡泡":"查看選取";
+      const [a,b]=picked, existing=b?connection(a,b):null;
+      $("#graphPicked").textContent=picked.length?picked.map(key=>name(person(key))).join(" ↔ "):"點一個泡泡改色，或點兩個泡泡設定關係線";
+      bubbleSave.disabled=picked.length!==1;lineSave.disabled=picked.length!==2;lineDelete.hidden=!existing;$("#graphPair").hidden=picked.length!==2;
+      const color=info(person(a)).bubble;
+      bubbleSelect.value=Object.hasOwn(bubbleKinds,color)||color==="neutral"?color:"auto";
+      lineSelect.value=existing?.relation||"partner";
+    };
     let scale=1, ox=0, oy=0, page=0, drag=null;
     const editMode=()=>{
-      edit.hidden=editing||!selector.value;saveButton.hidden=cancel.hidden=search.hidden=!editing;
+      edit.hidden=editing||peopleEditing||!selector.value;saveButton.hidden=cancel.hidden=!editing;
+      search.hidden=!editing&&!peopleEditing;tools.hidden=!peopleEditing;
+      peopleEdit.hidden=editing;peopleEdit.setAttribute("aria-pressed",String(peopleEditing));
+      peopleEdit.textContent=peopleEditing?"完成編輯":"編輯";
       selector.disabled=editing;
     };
     editMode();
@@ -512,52 +541,84 @@ const CRM = (() => {
       const f=new FormData(filters), industry=f.get("industry"), rel=f.get("rel"), event=selector.value;
       const project=get("events",event), ids=event&&!editing?initial(event):null;
       const query=search.querySelector("input").value.trim();
-      const filtered=cards.filter(c=>(!industry||indsOf(c).includes(industry))&&(!rel||info(c).relationships?.includes(rel))&&(!ids||ids.has(c.id))&&(!editing||!query||includes([name(c),...orgsOf(c).flatMap(o=>[orgLabel(o),o.title])].join(" "),query))).sort((a,b)=>name(a).localeCompare(name(b),"zh-Hant"));
-      const total=Math.max(1,Math.ceil(filtered.length/8));
+      const filtered=cards.filter(c=>(!industry||indsOf(c).includes(industry))&&(!rel||info(c).relationships?.includes(rel))&&(!ids||ids.has(c.id))&&(!(editing||peopleEditing)||!query||includes([name(c),...orgsOf(c).flatMap(o=>[orgLabel(o),o.title])].join(" "),query))).sort((a,b)=>name(a).localeCompare(name(b),"zh-Hant"));
+      const visible=focusPair?picked.map(person).filter(Boolean):filtered;
+      const total=Math.max(1,Math.ceil(visible.length/8));
       page=Math.max(0,Math.min(total-1,page));
-      const group=filtered.slice(page*8,page*8+8), nodes=new Map();
+      const group=visible.slice(page*8,page*8+8), nodes=new Map();
       const center={x:w/2+ox,y:(overview?(h+92)/2:h/2)+oy};
       const radiusY=(h-(overview?92:0))/2-43;
       group.forEach((c,i)=>{
         const a=2*Math.PI*i/group.length-Math.PI/2;
         nodes.set(c.id,{x:center.x+Math.cos(a)*Math.max(50,w/2-45)*scale,y:center.y+Math.sin(a)*radiusY*scale});
       });
-      const edge=(a,b,dashed)=>{
-        ctx.setLineDash(dashed?[5,4]:[]);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+      const edge=(a,b,dash=[])=>{
+        ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
       };
       ctx.strokeStyle=getComputedStyle(stage).getPropertyValue("--muted");ctx.lineWidth=1.5;
-      group.filter(c=>!editing||linked.has(c.id)).forEach(c=>edge(center,nodes.get(c.id),false));
+      if(project)ctx.strokeStyle=getComputedStyle(stage).getPropertyValue("--graph-group-edge").trim()||"#548c7f";
+      group.filter(c=>!editing||linked.has(c.id)).forEach(c=>edge(center,nodes.get(c.id),project?[7,5]:[]));
       const shownGroups=overview?list("events").map(r=>({r,visible:[...initial(r.id)].filter(id=>nodes.has(id))}))
         .sort((a,b)=>b.visible.length-a.visible.length||a.r.name.localeCompare(b.r.name,"zh-Hant")).slice(0,Math.max(1,Math.floor(w/73))):[];
       ctx.strokeStyle=getComputedStyle(stage).getPropertyValue("--graph-group-edge").trim()||"#548c7f";
       shownGroups.forEach((item,i)=>{
         item.pos={x:center.x+((i+.5)*w/shownGroups.length-w/2)*scale,y:center.y+(42-(h+92)/2)*scale};
-        item.visible.forEach(id=>edge(item.pos,nodes.get(id),false));
+        item.visible.forEach(id=>edge(item.pos,nodes.get(id),[7,5]));
       });
       ctx.strokeStyle=getComputedStyle(stage).getPropertyValue("--muted");
       const intros=[];
       group.forEach(c=>{
         const intro=person(info(c).introducer);
         if(!intro||intro.id===c.id)return;
-        if(!editing&&nodes.has(intro.id))edge(nodes.get(intro.id),nodes.get(c.id),true);
+        if(!editing&&nodes.has(intro.id))edge(nodes.get(intro.id),nodes.get(c.id),[2,4]);
         intros.push(button(name(intro)+" 介紹 "+name(c),"person:"+intro.id));
       });
+      if(!editing)for(const r of connections()){
+        if(!nodes.has(r.contactId)||!nodes.has(r.peerId))continue;
+        ctx.strokeStyle=lineKinds[r.relation][1];ctx.lineWidth=2.5;
+        edge(nodes.get(r.contactId),nodes.get(r.peerId));
+      }
       const pos=p=>`left:${p.x}px;top:${p.y}px`;
       layer.innerHTML=`<div class="graph-bubble graph-center" style="${pos(center)}"><strong>${esc(project?.name||"自己")}</strong></div>${group.map(c=>{
         const subtitle=orgsOf(c)[0]?.title||info(c).relationships?.[0]||"";
-        return `<button class="graph-bubble" type="button" style="${pos(nodes.get(c.id))}" ${editing?`data-link-id="${esc(c.id)}" aria-pressed="${linked.has(c.id)}"`:`data-crm="person:${esc(c.id)}"`}><strong>${esc(name(c))}</strong>${subtitle?`<small>${esc(subtitle)}</small>`:""}</button>`;
+        const tone=bubbleKinds[bubbleKind(c)]?.[1]||"neutral";
+        return `<button class="graph-bubble" data-tone="${tone}" type="button" style="${pos(nodes.get(c.id))}" ${editing?`data-link-id="${esc(c.id)}" aria-pressed="${linked.has(c.id)}"`:peopleEditing?`data-pick-id="${esc(c.id)}" aria-pressed="${picked.includes(c.id)}"`:`data-crm="person:${esc(c.id)}"`}><strong>${esc(name(c))}</strong>${subtitle?`<small>${esc(subtitle)}</small>`:""}</button>`;
       }).join("")}${shownGroups.map(({r,pos:point})=>`<button class="graph-bubble graph-group" type="button" data-graph-group="${esc(r.id)}" style="${pos(point)}"><strong>${esc(r.name)}</strong><small>${(r.kind==="project"?"專案":"活動")}</small></button>`).join("")}`;
       $("#crmGraphLinks").innerHTML=editing?"":intros.join("");
-      $("#crmGraphLabel").textContent=editing?`已連線 ${linked.size} 位・點泡泡增減連線・第 ${page+1} / ${total} 組`:`第 ${page+1} / ${total} 組・共 ${filtered.length} 位${shownGroups.length?"・綠線為活動或專案":""}・虛線為介紹關係`;
+      $("#crmGraphLabel").textContent=editing?`已連線 ${linked.size} 位・點泡泡增減連線・第 ${page+1} / ${total} 組`:`第 ${page+1} / ${total} 組・共 ${filtered.length} 位`;
     };
-    filters.onchange=()=>{page=0;editMode();draw()};
-    search.oninput=()=>{page=0;draw()};
+    filters.onchange=()=>{focusPair=false;page=0;editMode();draw()};
+    search.oninput=()=>{focusPair=false;page=0;draw()};
+    peopleEdit.onclick=()=>{peopleEditing=!peopleEditing;focusPair=false;picked=[];search.querySelector("input").value="";editMode();refreshTools();draw()};
+    $("#graphClear").onclick=()=>{focusPair=false;picked=[];refreshTools();draw()};
+    $("#graphPair").onclick=()=>{focusPair=!focusPair;$("#graphPair").textContent=focusPair?"返回全部泡泡":"查看選取";draw()};
+    bubbleSave.onclick=async()=>{
+      const c=person(picked[0]);if(!c||picked.length!==1)return;
+      bubbleSave.disabled=true;
+      try{await updateContact(c,{bubble:bubbleSelect.value});draw();toast("已更新泡泡顏色")}catch(err){toast(err.message)}finally{refreshTools()}
+    };
+    const saveLine=async removing=>{
+      const [a,b]=picked;if(!person(a)||!person(b))return;
+      const existing=connection(a,b);
+      lineSave.disabled=lineDelete.disabled=true;
+      try{
+        if(removing){if(existing)await remove(existing)}
+        else{
+          const [contactId,peerId]=pair(a,b);
+          await save([{type:"members",id:existing?.id||connectionId(a,b),contactId,peerId,relation:lineSelect.value}]);
+        }
+        draw();toast(removing?"已移除關係線":"已儲存關係線");
+      }catch(err){toast(err.message)}finally{lineDelete.disabled=false;refreshTools()}
+    };
+    lineSave.onclick=()=>saveLine(false);lineDelete.onclick=()=>saveLine(true);
     $("#sheet [data-crm=graph-new]").onclick=graphProject;
     edit.onclick=()=>graph(selector.value,true);
     cancel.onclick=()=>graph(selector.value);
     layer.onclick=e=>{
       const group=e.target.closest("[data-graph-group]");
       if(group){selector.value=group.dataset.graphGroup;filters.onchange();return}
+      const pick=e.target.closest("[data-pick-id]");
+      if(pick){const id=pick.dataset.pickId;picked=picked.includes(id)?picked.filter(key=>key!==id):[...picked.slice(-1),id];refreshTools();draw();layer.querySelectorAll("[data-pick-id]").forEach(b=>{if(b.dataset.pickId===id)b.focus({preventScroll:true})});return}
       const target=e.target.closest("[data-link-id]");
       if(!target)return;
       const id=target.dataset.linkId;
@@ -577,7 +638,7 @@ const CRM = (() => {
     const zoom=f=>{scale=Math.min(4,Math.max(.4,scale*f));draw()};
     for(const [action,handler] of [["in",()=>zoom(1.25)],["out",()=>zoom(.8)],["reset",()=>{scale=1;ox=oy=0;draw()}],["prev",()=>{page--;draw()}],["next",()=>{page++;draw()}]])
       $("#sheet [data-crm=graph-"+action+"]").onclick=handler;
-    stage.onpointerdown=e=>{if(e.target.closest("button"))return;drag={x:e.clientX,y:e.clientY};stage.setPointerCapture(e.pointerId)};
+    stage.onpointerdown=e=>{if(e.button!==0||e.target.closest("button"))return;e.preventDefault();drag={x:e.clientX,y:e.clientY};stage.setPointerCapture(e.pointerId)};
     stage.onpointermove=e=>{if(!drag)return;ox+=e.clientX-drag.x;oy+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};draw()};
     stage.onpointerup=stage.onpointercancel=()=>{drag=null};
     stage.addEventListener("wheel",e=>{e.preventDefault();zoom(e.deltaY<0?1.1:.9)},{passive:false});
@@ -628,9 +689,17 @@ const CRM = (() => {
     for(const k of ["name","nameEn","phone","email","lineId","metDate","metAt","birthday","thumb","avatar","company","companyEn","title"])if(!merged[k]&&b[k])merged[k]=b[k];
     const changed=[merged,...cards.filter(c=>c.id!==a.id&&c.id!==b.id&&info(c).introducer===b.id).map(c=>({...c,crm:{...info(c),introducer:a.id}}))];
     const rows=["interactions","tasks","history"].flatMap(type=>byContact(type,b.id).map(r=>({...r,contactId:a.id})));
-    for(const r of byContact("members",b.id)){
+    for(const r of byContact("members",b.id).filter(r=>r.eventId)){
       const existing=memberRecord(r.eventId,a.id,r.isNew);
       rows.push({...existing,isNew:Boolean(existing.isNew||r.isNew)},{type:"members",id:r.id,deleted:true});
+    }
+    for(const r of connections().filter(r=>r.contactId===b.id||r.peerId===b.id)){
+      const peer=r.contactId===b.id?r.peerId:r.contactId;
+      if(peer!==a.id&&!connection(a.id,peer)){
+        const [contactId,peerId]=pair(a.id,peer);
+        rows.push({...r,id:connectionId(a.id,peer),contactId,peerId});
+      }
+      rows.push({type:r.type,id:r.id,deleted:true});
     }
     if(b.avatar&&b.avatar!==a.avatar&&a.avatar){
       const backupPhoto=id();

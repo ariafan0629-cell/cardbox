@@ -85,3 +85,21 @@ main.gutter .inner{padding-block:12px calc(145px + env(safe-area-inset-bottom,0p
 .crm-graph.graph-overview{height:432px;--graph-group-edge:#417b70}
 .crm-nodes .graph-group{width:65px;height:65px;border-color:var(--graph-group-edge);background:var(--surface)}
 @media(prefers-color-scheme:dark){.crm-graph.graph-overview{--graph-group-edge:#7cb6a7}}
+
+.crm-graph{user-select:none;-webkit-user-select:none;--graph-group-edge:#417b70}
+.crm-graph:active{cursor:grabbing}
+.crm-nodes .graph-bubble[data-tone=green]{--bubble-tone:#378153}
+.crm-nodes .graph-bubble[data-tone=red]{--bubble-tone:#bc454e}
+.crm-nodes .graph-bubble[data-tone=teal]{--bubble-tone:#3d8c82}
+.crm-nodes .graph-bubble[data-tone=blue]{--bubble-tone:#4b80b6}
+.crm-nodes .graph-bubble[data-tone=purple]{--bubble-tone:#8750ab}
+.crm-nodes .graph-bubble[data-tone=amber]{--bubble-tone:#ab6a30}
+.crm-nodes .graph-bubble[data-tone]:not([data-tone=neutral]){border-color:var(--bubble-tone);background:color-mix(in srgb,var(--bubble-tone) 19%,var(--surface));}
+.crm-nodes .graph-bubble[data-pick-id][aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+.graph-legend{display:flex;gap:7px 13px;flex-wrap:wrap;font-size:.76rem;color:var(--muted)}
+.graph-legend span{display:flex;gap:5px;align-items:center}
+.graph-legend span::before{content:'';display:block;width:18px;border-top:2px solid var(--legend-color,var(--muted))}
+.graph-legend .graph-dashed::before{border-top-style:dashed;border-color:#548c7f}
+.graph-legend .graph-dotted::before{border-top-style:dotted}
+#graphTools{border:1px solid var(--line);border-radius:8px;padding:8px}
+#graphTools .crm-actions{align-items:end}
