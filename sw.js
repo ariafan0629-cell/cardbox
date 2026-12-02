@@ -1,7 +1,7 @@
 // 名片盒離線快取：打開時直接用手機裡存好的版本（很快），同時在背景檢查新版。改版時把版本號 +1。
-const CACHE = "cardbox-v35";
+const CACHE = "cardbox-v36";
 const CORE = [
-  "./index.html", "./manifest.webmanifest", "./crm.js?v=35", "./crm.css?v=35",
+  "./index.html", "./manifest.webmanifest", "./crm.js?v=36", "./crm.css?v=36",
   "./icons/logo.png", "./icons/favicon.png", "./icons/apple-touch-icon.png",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png",
   "./lib/jsQR.min.js", "./lib/designer.js", "./lib/scanner.js", "./lib/qrcode-gen.min.js", "./lib/zxing/zxing-reader.js", "./lib/zxing/zxing_reader.wasm"

@@ -211,33 +211,39 @@ const CRM = (() => {
     const current=info(c)[key]||[];
     return `<div class="crm-tagfield">${input(key,tagFields[key],current.join("，"),"text",'placeholder="以逗號分隔標籤"')}${history.length?section("選取標籤",input("labelLookup","搜尋歷史標籤","","search") +`<div class="crm-actions">${history.map(v=>`<button type="button" class="chip" data-tag="${esc(v)}" aria-pressed="${current.includes(v)}">${esc(v)}</button>`).join("")}</div>`):""}</div>`;
   }
-  function editProfile(c) {
+  function profileFields(c) {
     const x=info(c);
-    form("編輯關係與人脈資料",
-      section("關係與標籤",tagInput("relationships",c)+select("familiarity","熟悉程度",familiarity,x.familiarity)+select("priority","維護優先度",priority,x.priority)+tagInput("tags",c)+area("likes","興趣及喜好",x.likes)+check("favorite","收藏",x.favorite)+check("pinned","置頂",x.pinned),true)
-      +section("資源與需求",Object.keys(resourceFields).map(k=>tagInput(k,c)).join(""),true)
-      +section("認識來源",select("introducer","介紹人",people(c.id),x.introducer)+select("method","認識方式",methods,x.method)+area("firstTalk","初次交流內容",x.firstTalk)+area("impression","初次印象",x.impression),true)
-      +section("聯繫提醒",input("next","下次聯繫日期",x.next,"date")+select("interval","週期",[[0,"不提醒"],...[7,14,30,60,90].map(n=>[n,`每 ${n} 天聯繫`]),["custom","自訂週期"]],[0,7,14,30,60,90].includes(+x.interval||0)?(+x.interval||0):"custom",null)+input("custom","自訂天數",x.interval||"","number",'min="1" max="3650"')+check("birthday","生日提醒（提前 7 天）",x.birthday),true),
-      async d=>{
-        const patch={};
-        Object.keys(tagFields).forEach(k=>patch[k]=tags(d[k]));
-        ["familiarity","priority","likes","introducer","method","firstTalk","impression","next"].forEach(k=>patch[k]=d[k].trim());
-        ["favorite","pinned","birthday"].forEach(k=>patch[k]=d[k]==="on");
-        patch.interval=Number(d.interval==="custom"?d.custom:d.interval);
-        if(d.interval==="custom"&&(!Number.isInteger(patch.interval)||patch.interval<1||patch.interval>3650))throw Error("請輸入自訂天數");
-        patch.reminderStart=patch.interval===x.interval?(x.reminderStart||now()):now();
-        const changed=Object.fromEntries(Object.entries(patch).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(x[k])));
-        const seen=new Set(list("labels").map(r=>r.field+"\0"+r.label));
-        const known=Object.keys(tagFields).flatMap(field=>unique([...(x[field]||[]),...patch[field]]).filter(label=>!seen.has(field+"\0"+label)).map(label=>({type:"labels",field,label})));
-        for(let i=0;i<known.length;i+=200)await save(known.slice(i,i+200));
-        showDetail(Object.keys(changed).length?await updateContact(person(c.id)||c,changed):c);
-        toast("已更新人脈資料");
-      },()=>showDetail(c));
-    $("#sheet .crm-form").addEventListener("input",e=>{
+    return section("關係與標籤",tagInput("relationships",c)+select("familiarity","熟悉程度",familiarity,x.familiarity)+select("priority","維護優先度",priority,x.priority)+tagInput("tags",c)+area("likes","興趣及喜好",x.likes)+check("favorite","收藏",x.favorite)+check("pinned","置頂",x.pinned))
+      +section("資源與需求",Object.keys(resourceFields).map(k=>tagInput(k,c)).join(""))
+      +section("認識來源",select("introducer","介紹人",people(c.id),x.introducer)+select("method","認識方式",methods,x.method)+area("firstTalk","初次交流內容",x.firstTalk)+area("impression","初次印象",x.impression))
+      +section("聯繫提醒",input("next","下次聯繫日期",x.next,"date")+select("interval","週期",[[0,"不提醒"],...[7,14,30,60,90].map(n=>[n,`每 ${n} 天聯繫`]),["custom","自訂週期"]],[0,7,14,30,60,90].includes(+x.interval||0)?(+x.interval||0):"custom",null)+input("custom","自訂天數",x.interval||"","number",'min="1" max="3650"')+check("birthday","生日提醒（提前 7 天）",x.birthday));
+  }
+  function profileChanges(form,c) {
+    const x=info(c), d=Object.fromEntries(new FormData(form));
+    const patch={};
+    Object.keys(tagFields).forEach(k=>patch[k]=tags(d[k]));
+    ["familiarity","priority","likes","introducer","method","firstTalk","impression","next"].forEach(k=>patch[k]=d[k].trim());
+    ["favorite","pinned","birthday"].forEach(k=>patch[k]=d[k]==="on");
+    patch.interval=Number(d.interval==="custom"?d.custom:d.interval);
+    if(d.interval==="custom"&&(!Number.isInteger(patch.interval)||patch.interval<1||patch.interval>3650))throw Error("請輸入自訂天數");
+    if(patch.interval>0)patch.reminderStart=patch.interval===x.interval?(x.reminderStart||now()):now();
+    return Object.fromEntries(Object.entries(patch).filter(([k,v])=>{
+      if(x[k]===undefined)return Array.isArray(v)?v.length>0:Boolean(v);
+      return JSON.stringify(v)!==JSON.stringify(x[k]);
+    }));
+  }
+  async function rememberProfileLabels(c,patch) {
+    const x=info(c);
+    const seen=new Set(list("labels").map(r=>r.field+"\0"+r.label));
+    const known=Object.keys(tagFields).flatMap(field=>unique([...(x[field]||[]),...(patch[field]||[])]).filter(label=>!seen.has(field+"\0"+label)).map(label=>({type:"labels",field,label})));
+    for(let i=0;i<known.length;i+=200)await save(known.slice(i,i+200));
+  }
+  function bindProfileFields(form) {
+    form.addEventListener("input",e=>{
       if(e.target.name!=="labelLookup")return;
       e.target.closest(".crm-tagfield").querySelectorAll("[data-tag]").forEach(b=>b.hidden=!includes(b.dataset.tag,e.target.value));
     });
-    $("#sheet .crm-form").addEventListener("click",e=>{
+    form.addEventListener("click",e=>{
       const b=e.target.closest("[data-tag]");if(!b)return;
       const target=b.closest(".crm-tagfield").querySelector("input");
       const values=tags(target.value),v=b.dataset.tag;
@@ -349,7 +355,7 @@ const CRM = (() => {
       +(intro?row("介紹人","",link(intro)):"")+(introduced.length?row("曾介紹的人脈","",introduced.map(link).join("")):"");
     const currentEvents=byContact("members",c.id).map(r=>get("events",r.eventId)).filter(e=>e&&!e.deleted);
     const history=byContact("history",c.id).sort((a,b)=>b.date.localeCompare(a.date));
-    return `<div class="crm-actions">${button("編輯人脈資料","profile:"+c.id,"primary")}${button(x.favorite?"取消收藏":"收藏","favorite:"+c.id)}${button(x.pinned?"取消置頂":"置頂","pinned:"+c.id)}</div>`
+    return `<div class="crm-actions"><button class="btn primary" type="button" id="editBtn">編輯</button>${button(x.favorite?"取消收藏":"收藏","favorite:"+c.id)}${button(x.pinned?"取消置頂":"置頂","pinned:"+c.id)}</div>`
       +section("關係與標籤",kv("關係分類",x.relationships)+kv("熟悉程度",x.familiarity)+kv("維護優先度",x.priority)+kv("標籤",x.tags)+kv("興趣及喜好",x.likes)
       +kv("公司及職稱歷史",history.map(r=>r.date+" "+r.orgs.map(o=>[orgLabel(o),o.title].filter(Boolean).join("／")).join("、")).join("\n")))
       +section("資源與需求",Object.entries(resourceFields).map(([k,v])=>kv(v,x[k])).join(""))
@@ -675,7 +681,6 @@ const CRM = (() => {
       case "month":return reset(true);
       case "filters":return openFilters();
       case "person":return openPerson(a);
-      case "profile":if(c)return editProfile(c);return;
       case "card-favorite":if(c)await updateContact(c,{favorite:!info(c).favorite});return;
       case "favorite":case "pinned":if(c)return showDetail(await updateContact(c,{[verb]:!info(c)[verb],...(verb==="pinned"&&!info(c).pinned?{favorite:true}:{})}));return;
       case "reminders":return reminders();
@@ -747,6 +752,6 @@ const CRM = (() => {
       return k==="introducer"?person(v)?name(person(v)):"":Array.isArray(v)?v.join("、"):typeof v==="boolean"?v?"是":"否":v;
     }]),["最後聯繫日期",last],["未完成待辦數",c=>activeTasks().filter(r=>r.contactId===c.id).length]];
   }
-  return {connect,migrate,backup,restore,matches,search,compare,home,info,lastContactLabel,detail,section,orgHistory,memoPicker,removeContact,finishEventContact,eventPage,eventPrefill,csvColumns,more,button,canCache:()=>!Object.values(filters).some(Boolean)&&sort==="added"};
+  return {connect,migrate,backup,restore,matches,search,compare,home,info,profileFields,profileChanges,rememberProfileLabels,bindProfileFields,lastContactLabel,detail,section,orgHistory,memoPicker,removeContact,finishEventContact,eventPage,eventPrefill,csvColumns,more,button,canCache:()=>!Object.values(filters).some(Boolean)&&sort==="added"};
 })();
 
