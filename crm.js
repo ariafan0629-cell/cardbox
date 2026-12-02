@@ -477,45 +477,90 @@ const CRM = (() => {
       $("#crmMatchResults").innerHTML=hits.map(r=>row(name(r.c),unique(r.why).join("\n"),link(r.c))).join("")||blank("沒有符合已記錄標籤的人脈");
     };
   }
-  function graph() {
-    panel("人脈關係網絡",`<form id="crmGraphFilters" class="crm-form">${select("industry","產業",allIndustries(),"","全部")}${select("rel","關係",unique([...relationships,...cards.flatMap(c=>info(c).relationships||[])]),"","全部")}${select("event","活動",list("events").map(r=>[r.id,r.name]),"","全部")}</form>
+  function graphProject() {
+    form("新增人脈網專案",input("name","專案名稱","","text",'required maxlength="80"'),async data=>{
+      const name=data.name.trim();
+      if(!name)throw Error("請輸入專案名稱");
+      const [project]=await save([{type:"events",kind:"project",name,date:now()}]);
+      graph(project.id,true);
+    },()=>graph());
+  }
+  function graph(selected="", editing=false) {
+    panel("人脈網",`<form id="crmGraphFilters" class="crm-form">${select("industry","產業",allIndustries(),"","全部")}${select("rel","關係",unique([...relationships,...cards.flatMap(c=>info(c).relationships||[])]),"","全部")}${select("event","專案或活動",list("events").map(r=>[r.id,r.name]),selected,"全部人脈")}</form>
+      <div class="crm-actions">${button("新增專案","graph-new","primary")}<button class="btn" type="button" id="graphEdit">編輯連線</button><button class="btn primary" type="button" id="graphSave" hidden>儲存連線</button><button class="btn" type="button" id="graphCancel" hidden>取消</button></div>
+      <label class="f" id="graphSearch" hidden>搜尋要連線的人脈<input type="search" placeholder="姓名、公司或職稱"></label>
       <div class="crm-actions">${button("放大","graph-in")}${button("縮小","graph-out")}${button("重設視角","graph-reset")}${button("上一組","graph-prev")}${button("下一組","graph-next")}</div>
       <p class="hint" id="crmGraphLabel"></p><div id="crmGraph" class="crm-graph"><canvas aria-hidden="true"></canvas><div class="crm-nodes"></div></div><div id="crmGraphLinks" class="crm-actions"></div>`);
     const stage=$("#crmGraph"), canvas=stage.querySelector("canvas"), layer=stage.querySelector(".crm-nodes"), ctx=canvas.getContext("2d");
+    const filters=$("#crmGraphFilters"), selector=filters.elements.event;
+    const edit=$("#graphEdit"), saveButton=$("#graphSave"), cancel=$("#graphCancel"), search=$("#graphSearch");
+    const members=key=>list("members",r=>r.eventId===key);
+    const initial=key=>new Set(members(key).map(r=>r.contactId));
+    let original=initial(selected), linked=new Set(original);
     let scale=1, ox=0, oy=0, page=0, drag=null;
+    const editMode=()=>{
+      edit.hidden=editing||!selector.value;saveButton.hidden=cancel.hidden=search.hidden=!editing;
+      selector.disabled=editing;
+    };
+    editMode();
     const draw=()=>{
       const w=stage.clientWidth,h=stage.clientHeight,dpr=devicePixelRatio||1;
       if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
-      const f=new FormData($("#crmGraphFilters")), industry=f.get("industry"), rel=f.get("rel"), event=f.get("event");
-      const ids=event?new Set(list("members",r=>r.eventId===event).map(r=>r.contactId)):null;
-      const filtered=cards.filter(c=>(!industry||indsOf(c).includes(industry))&&(!rel||info(c).relationships?.includes(rel))&&(!ids||ids.has(c.id))).sort((a,b)=>name(a).localeCompare(name(b),"zh-Hant"));
-      const total=Math.max(1,Math.ceil(filtered.length/10));
+      const f=new FormData(filters), industry=f.get("industry"), rel=f.get("rel"), event=selector.value;
+      const project=get("events",event), ids=event&&!editing?initial(event):null;
+      const query=search.querySelector("input").value.trim();
+      const filtered=cards.filter(c=>(!industry||indsOf(c).includes(industry))&&(!rel||info(c).relationships?.includes(rel))&&(!ids||ids.has(c.id))&&(!editing||!query||includes([name(c),...orgsOf(c).flatMap(o=>[orgLabel(o),o.title])].join(" "),query))).sort((a,b)=>name(a).localeCompare(name(b),"zh-Hant"));
+      const total=Math.max(1,Math.ceil(filtered.length/8));
       page=Math.max(0,Math.min(total-1,page));
-      const group=filtered.slice(page*10,page*10+10), nodes=new Map();
+      const group=filtered.slice(page*8,page*8+8), nodes=new Map();
       const center={x:w/2+ox,y:h/2+oy};
       group.forEach((c,i)=>{
         const a=2*Math.PI*i/group.length-Math.PI/2;
-        nodes.set(c.id,{x:center.x+Math.cos(a)*Math.max(68,w/2-62)*scale,y:center.y+Math.sin(a)*(h/2-34)*scale});
+        nodes.set(c.id,{x:center.x+Math.cos(a)*Math.max(50,w/2-45)*scale,y:center.y+Math.sin(a)*(h/2-43)*scale});
       });
       const edge=(a,b,dashed)=>{
         ctx.setLineDash(dashed?[5,4]:[]);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
       };
-      ctx.strokeStyle=getComputedStyle(stage).getPropertyValue("--muted");ctx.lineWidth=1;
-      group.forEach(c=>edge(center,nodes.get(c.id),false));
+      ctx.strokeStyle=getComputedStyle(stage).getPropertyValue("--muted");ctx.lineWidth=1.5;
+      group.filter(c=>!editing||linked.has(c.id)).forEach(c=>edge(center,nodes.get(c.id),false));
       const intros=[];
       group.forEach(c=>{
         const intro=person(info(c).introducer);
         if(!intro||intro.id===c.id)return;
-        if(nodes.has(intro.id))edge(nodes.get(intro.id),nodes.get(c.id),true);
+        if(!editing&&nodes.has(intro.id))edge(nodes.get(intro.id),nodes.get(c.id),true);
         intros.push(button(name(intro)+" 介紹 "+name(c),"person:"+intro.id));
       });
-      const node=(p,label,action)=>`<button class="chip" type="button" style="left:${p.x}px;top:${p.y}px"${action?` data-crm="${esc(action)}"`:" disabled"}>${esc(label)}</button>`;
-      layer.innerHTML=node(center,"我")+group.map(c=>node(nodes.get(c.id),name(c),"person:"+c.id)).join("");
-      $("#crmGraphLinks").innerHTML=intros.join("");
-      $("#crmGraphLabel").textContent=`第 ${page+1} / ${total} 組・共 ${filtered.length} 位・虛線為介紹關係`;
+      const pos=p=>`left:${p.x}px;top:${p.y}px`;
+      layer.innerHTML=`<div class="graph-bubble graph-center" style="${pos(center)}"><strong>${esc(project?.name||"自己")}</strong></div>${group.map(c=>{
+        const subtitle=orgsOf(c)[0]?.title||info(c).relationships?.[0]||"";
+        return `<button class="graph-bubble" type="button" style="${pos(nodes.get(c.id))}" ${editing?`data-link-id="${esc(c.id)}" aria-pressed="${linked.has(c.id)}"`:`data-crm="person:${esc(c.id)}"`}><strong>${esc(name(c))}</strong>${subtitle?`<small>${esc(subtitle)}</small>`:""}</button>`;
+      }).join("")}`;
+      $("#crmGraphLinks").innerHTML=editing?"":intros.join("");
+      $("#crmGraphLabel").textContent=editing?`已連線 ${linked.size} 位・點泡泡增減連線・第 ${page+1} / ${total} 組`:`第 ${page+1} / ${total} 組・共 ${filtered.length} 位・虛線為介紹關係`;
     };
-    $("#crmGraphFilters").onchange=()=>{page=0;draw()};
+    filters.onchange=()=>{page=0;editMode();draw()};
+    search.oninput=()=>{page=0;draw()};
+    $("#sheet [data-crm=graph-new]").onclick=graphProject;
+    edit.onclick=()=>graph(selector.value,true);
+    cancel.onclick=()=>graph(selector.value);
+    layer.onclick=e=>{
+      const target=e.target.closest("[data-link-id]");
+      if(!target)return;
+      const id=target.dataset.linkId;
+      if(linked.has(id))linked.delete(id);else linked.add(id);
+      draw();layer.querySelectorAll("[data-link-id]").forEach(b=>{if(b.dataset.linkId===id)b.focus({preventScroll:true})});
+    };
+    saveButton.onclick=async()=>{
+      const key=selector.value;
+      if(get("events",key)?.deleted){toast("專案或活動已移除");return}
+      saveButton.disabled=true;
+      try{
+        const rows=[...Array.from(linked).filter(id=>!original.has(id)&&person(id)).map(id=>memberRecord(key,id)),...members(key).filter(r=>original.has(r.contactId)&&!linked.has(r.contactId)).map(r=>({type:r.type,id:r.id,deleted:true}))];
+        for(let i=0;i<rows.length;i+=200)await save(rows.slice(i,i+200));
+        graph(key);toast("已儲存連線");
+      }catch(err){toast(err.message);saveButton.disabled=false}
+    };
     const zoom=f=>{scale=Math.min(4,Math.max(.4,scale*f));draw()};
     for(const [action,handler] of [["in",()=>zoom(1.25)],["out",()=>zoom(.8)],["reset",()=>{scale=1;ox=oy=0;draw()}],["prev",()=>{page--;draw()}],["next",()=>{page++;draw()}]])
       $("#sheet [data-crm=graph-"+action+"]").onclick=handler;
@@ -654,7 +699,7 @@ const CRM = (() => {
     download("CardBox-"+now()+".ics",lines.map(fold).join("\r\n")+"\r\n","text/calendar;charset=utf-8");
   }
   function more() {
-    panel("更多",`<div class="menu-list">${button("資源媒合","match")}${button("人脈關係網絡","graph")}${button("可能重複的人脈","duplicates")}${button("同步與備份","sync")}${button("匯出 vCard 聯絡人","vcard")}
+    panel("更多",`<div class="menu-list">${button("資源媒合","match")}${button("人脈網","graph")}${button("可能重複的人脈","duplicates")}${button("同步與備份","sync")}${button("匯出 vCard 聯絡人","vcard")}
     <span class="btn filebtn">匯入 vCard 聯絡人<input id="crmVcardImport" type="file" accept=".vcf,.vcard,text/vcard" aria-label="匯入 vCard 聯絡人"></span></div>`);
     $("#crmVcardImport").onchange=async ev=>{try{if(ev.target.files[0])await importVcard(ev.target.files[0])}catch(err){toast(err.message)}};
   }
