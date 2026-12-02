@@ -1,7 +1,7 @@
 // 名片盒離線快取：打開時直接用手機裡存好的版本（很快），同時在背景檢查新版。改版時把版本號 +1。
-const CACHE = "cardbox-v33";
+const CACHE = "cardbox-v35";
 const CORE = [
-  "./", "./index.html", "./manifest.webmanifest",
+  "./index.html", "./manifest.webmanifest", "./crm.js?v=35", "./crm.css?v=35",
   "./icons/logo.png", "./icons/favicon.png", "./icons/apple-touch-icon.png",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png",
   "./lib/jsQR.min.js", "./lib/designer.js", "./lib/scanner.js", "./lib/qrcode-gen.min.js", "./lib/zxing/zxing-reader.js", "./lib/zxing/zxing_reader.wasm"
@@ -10,31 +10,20 @@ const CORE = [
 self.addEventListener("install", e => {
   // 繞過瀏覽器和 GitHub 的暫存，確保存到的是最新檔案
   const fresh = u => fetch(u + (u.includes("?") ? "&" : "?") + "v=" + Date.now(), { cache: "no-store" });
-  e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => fresh(u).then(r => { if (r.ok) return c.put(u === "./" ? "./index.html" : u, r); }))))
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => fresh(u).then(r => { if (!r.ok) throw new Error("Cache install failed: "+u); return c.put(u, r); }))))
     .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
+      .then(keys => Promise.all(keys.filter(k => k.startsWith("cardbox-") && k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim()).then(async () => {
+        const list = await self.clients.matchAll({type:"window"});
+        list.forEach(c => c.postMessage("cardbox-updated"));
+      })
   );
 });
-
-async function refreshPage(cache, cached) {
-  try {
-    const res = await fetch("./index.html?v=" + Date.now(), { cache: "no-store" });
-    if (!res.ok) return;
-    const fresh = await res.clone().text();
-    const old = cached ? await cached.clone().text() : null;
-    await cache.put("./index.html", res);
-    if (old !== null && old !== fresh) {
-      const list = await self.clients.matchAll({ type: "window" });
-      list.forEach(c => c.postMessage("cardbox-updated"));
-    }
-  } catch (e) { /* 沒網路就用舊版 */ }
-}
 
 self.addEventListener("fetch", e => {
   const req = e.request;
@@ -46,10 +35,7 @@ self.addEventListener("fetch", e => {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match("./index.html", { ignoreSearch: true });
-      const update = refreshPage(cache, cached);
-      if (cached) { e.waitUntil(update); return cached; }
-      await update;
-      return (await cache.match("./index.html")) || fetch(req);
+      return cached || fetch(req);
     })());
     return;
   }

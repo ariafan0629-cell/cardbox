@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /users/{uid}/{collection}/{document} {
+      allow read, write: if owns(uid) && collection in [
+        'cards', 'photos', 'memos', 'audio', 'interactions', 'tasks',
+        'events', 'members', 'drafts', 'attachments', 'history', 'labels'
+      ];
+    }
+  }
+}
