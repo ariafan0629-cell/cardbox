@@ -757,6 +757,7 @@ const CRM = (() => {
   const phoneCats=["客服","銀行・保險","政府機關","醫療","生活服務","交通","其他"];
   const phoneEntries=()=>list("labels",r=>r.field===PHONE);
   const phoneIcon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/></svg>`;
+  const pinIcon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`;
   function telHref(n) {
     const [main,ext]=String(n||"").split(/\s*(?:轉|分機|ext\.?|#|x)\s*/i);
     const clean=s=>String(s||"").replace(/[^\d+*]/g,"");
@@ -764,12 +765,13 @@ const CRM = (() => {
   }
   const callLink=(label,number)=>`<a class="pb-call" href="${esc(telHref(number))}">${phoneIcon}<span>${esc(label||"電話")}</span><b>${esc(number)}</b></a>`;
   function phoneHay(r) {
-    return [r.name,r.category,r.note,r.url,...(r.numbers||[]).flatMap(n=>[n.label,n.number,String(n.number).replace(/\D/g,"")])].join(" ");
+    return [r.name,r.category,r.address,r.note,r.url,...(r.numbers||[]).flatMap(n=>[n.label,n.number,String(n.number).replace(/\D/g,"")])].join(" ");
   }
   function phoneCard(r) {
     const site=r.url?`<a class="pb-site" href="${esc(/^https?:/i.test(r.url)?r.url:"https://"+r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\//i,""))}</a>`:"";
     return `<article class="crm-row pb-row"><div class="pb-head"><strong>${esc(r.name)}</strong>${button("編輯","phone-edit:"+r.id,"pb-edit")}</div>`
       +`<div class="pb-nums">${(r.numbers||[]).map(n=>callLink(n.label,n.number)).join("")}</div>`
+      +(r.address?`<a class="pb-addr" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(r.address)}" target="_blank" rel="noopener">${pinIcon}<span>${esc(r.address)}</span><b>地圖</b></a>`:"")
       +(r.note?`<div class="crm-text">${esc(r.note)}</div>`:"")+site+`</article>`;
   }
   function phoneList(q="") {
@@ -788,18 +790,19 @@ const CRM = (() => {
     return html||blank(q?"找不到符合的電話":"還沒有常用電話。按「新增電話」把客服專線、公家機關電話存起來，之後在這裡一按就能撥出。");
   }
   function phonebook(q="") {
-    panel("常用電話",`<div class="pb-top"><input id="pbQ" type="search" placeholder="搜尋名稱、分類或號碼" value="${esc(q)}" aria-label="搜尋常用電話">${button("新增電話","phone-new","primary")}</div><div id="pbList" class="crm-panel">${phoneList(q)}</div>`);
+    panel("常用電話",`<div class="pb-top"><input id="pbQ" type="search" placeholder="搜尋名稱、分類、號碼或地址" value="${esc(q)}" aria-label="搜尋常用電話">${button("新增電話","phone-new","primary")}</div><div id="pbList" class="crm-panel">${phoneList(q)}</div>`);
     const box=$("#pbQ");
     box.oninput=()=>{$("#pbList").innerHTML=phoneList(box.value)};
   }
   function phoneForm(r={}) {
     const nums=[...(r.numbers||[]),{label:"",number:""}];
-    const numRow=(n,i)=>`<div class="pb-numrow">${input("nl"+i,"號碼名稱",n.label,"text",'placeholder="例：客服專線"')}${input("nn"+i,"電話號碼",n.number,"tel",'placeholder="例：0800-009-888"'+(i===0?" required":""))}</div>`;
+    const numRow=(n,i)=>`<div class="pb-numrow">${input("nl"+i,"號碼名稱",n.label,"text",'placeholder="例：客服專線"')}${input("nn"+i,"電話號碼",n.number,"tel",'placeholder="例：0800-009-888"')}</div>`;
     const cats=unique([...phoneCats,...phoneEntries().map(x=>x.category)]);
     form(r.id?"編輯電話":"新增電話",
       input("name","名稱",r.name,"text",'required placeholder="例：富邦人壽"')
       +field("分類",`<input name="category" list="pbCats" value="${esc(r.category||"客服")}"><datalist id="pbCats">${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>`)
       +`<div id="pbNums" class="pb-numbox">${nums.map(numRow).join("")}</div><button type="button" class="btn" id="pbAddNum">再加一組號碼</button>`
+      +input("address","地址",r.address,"text",'placeholder="例：台北市大安區敦化南路一段108號" autocomplete="street-address"')
       +area("note","備註（服務時間、要按幾號、保單號碼放哪等）",r.note)
       +input("url","網站",r.url,"url",'placeholder="https://"')
       +(r.id?`<div class="crm-actions">${button("刪除這筆電話","phone-del:"+r.id,"danger")}</div>`:""),
@@ -807,8 +810,8 @@ const CRM = (() => {
         const name=String(d.name||"").trim();
         if(!name)throw Error("請輸入名稱");
         const numbers=Object.keys(d).filter(k=>/^nn\d+$/.test(k)).sort((a,b)=>a.slice(2)-b.slice(2)).map(k=>({label:String(d["nl"+k.slice(2)]||"").trim(),number:String(d[k]||"").trim()})).filter(n=>n.number);
-        if(!numbers.length)throw Error("請至少輸入一個電話號碼");
-        await save([{...r,type:"labels",field:PHONE,label:name,name,category:String(d.category||"").trim()||"其他",numbers,note:String(d.note||"").trim(),url:String(d.url||"").trim()}]);
+        if(!numbers.length&&!String(d.address||"").trim())throw Error("請至少輸入電話號碼或地址");
+        await save([{...r,type:"labels",field:PHONE,label:name,name,category:String(d.category||"").trim()||"其他",numbers,address:String(d.address||"").trim(),note:String(d.note||"").trim(),url:String(d.url||"").trim()}]);
         toast("已儲存");phonebook();
       },()=>phonebook());
     let n=nums.length;
