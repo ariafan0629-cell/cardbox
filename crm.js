@@ -752,6 +752,68 @@ const CRM = (() => {
     for(let i=0;i<rows.length;i+=200)await save(rows.slice(i,i+200));
     events();
   }
+  // 常用電話：公司客服、公家機關等不是「人」的電話。存在 labels 集合（field=__phone），雲端同步與備份沿用既有機制。
+  const PHONE="__phone";
+  const phoneCats=["客服","銀行・保險","政府機關","醫療","生活服務","交通","其他"];
+  const phoneEntries=()=>list("labels",r=>r.field===PHONE);
+  const phoneIcon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/></svg>`;
+  function telHref(n) {
+    const [main,ext]=String(n||"").split(/\s*(?:轉|分機|ext\.?|#|x)\s*/i);
+    const clean=s=>String(s||"").replace(/[^\d+*]/g,"");
+    return "tel:"+clean(main)+(clean(ext)?","+clean(ext):"");
+  }
+  const callLink=(label,number)=>`<a class="pb-call" href="${esc(telHref(number))}">${phoneIcon}<span>${esc(label||"電話")}</span><b>${esc(number)}</b></a>`;
+  function phoneHay(r) {
+    return [r.name,r.category,r.note,r.url,...(r.numbers||[]).flatMap(n=>[n.label,n.number,String(n.number).replace(/\D/g,"")])].join(" ");
+  }
+  function phoneCard(r) {
+    const site=r.url?`<a class="pb-site" href="${esc(/^https?:/i.test(r.url)?r.url:"https://"+r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\//i,""))}</a>`:"";
+    return `<article class="crm-row pb-row"><div class="pb-head"><strong>${esc(r.name)}</strong>${button("編輯","phone-edit:"+r.id,"pb-edit")}</div>`
+      +`<div class="pb-nums">${(r.numbers||[]).map(n=>callLink(n.label,n.number)).join("")}</div>`
+      +(r.note?`<div class="crm-text">${esc(r.note)}</div>`:"")+site+`</article>`;
+  }
+  function phoneList(q="") {
+    q=q.trim();
+    const hit=r=>!q||includes(phoneHay(r),q)||includes(phoneHay(r).replace(/\D/g,""),q.replace(/\D/g,"")||"\0");
+    const rows=phoneEntries().filter(hit).sort((a,b)=>a.name.localeCompare(b.name,"zh-Hant"));
+    const order=unique([...phoneCats,...rows.map(r=>r.category||"其他")]);
+    let html=order.map(cat=>{
+      const group=rows.filter(r=>(r.category||"其他")===cat);
+      return group.length?`<h3 class="pb-cat">${esc(cat)}・${group.length}</h3>`+group.map(phoneCard).join(""):"";
+    }).join("");
+    if(q){
+      const ppl=cards.filter(c=>c.phone&&[name(c),c.nameEn,c.phone,c.phone.replace(/\D/g,""),...orgsOf(c).flatMap(o=>[o.name,o.nameEn])].some(v=>v&&includes(v,q)));
+      if(ppl.length)html+=`<h3 class="pb-cat">人脈中的電話・${ppl.length}</h3>`+ppl.map(c=>`<article class="crm-row pb-row"><div class="pb-head"><strong>${esc(name(c))}</strong>${button("查看","person:"+c.id,"pb-edit")}</div><div class="pb-nums">${callLink(orgLabel(orgsOf(c)[0]||{})||"手機",c.phone)}</div></article>`).join("");
+    }
+    return html||blank(q?"找不到符合的電話":"還沒有常用電話。按「新增電話」把客服專線、公家機關電話存起來，之後在這裡一按就能撥出。");
+  }
+  function phonebook(q="") {
+    panel("常用電話",`<div class="pb-top"><input id="pbQ" type="search" placeholder="搜尋名稱、分類或號碼" value="${esc(q)}" aria-label="搜尋常用電話">${button("新增電話","phone-new","primary")}</div><div id="pbList" class="crm-panel">${phoneList(q)}</div>`);
+    const box=$("#pbQ");
+    box.oninput=()=>{$("#pbList").innerHTML=phoneList(box.value)};
+  }
+  function phoneForm(r={}) {
+    const nums=[...(r.numbers||[]),{label:"",number:""}];
+    const numRow=(n,i)=>`<div class="pb-numrow">${input("nl"+i,"號碼名稱",n.label,"text",'placeholder="例：客服專線"')}${input("nn"+i,"電話號碼",n.number,"tel",'placeholder="例：0800-009-888"'+(i===0?" required":""))}</div>`;
+    const cats=unique([...phoneCats,...phoneEntries().map(x=>x.category)]);
+    form(r.id?"編輯電話":"新增電話",
+      input("name","名稱",r.name,"text",'required placeholder="例：富邦人壽"')
+      +field("分類",`<input name="category" list="pbCats" value="${esc(r.category||"客服")}"><datalist id="pbCats">${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>`)
+      +`<div id="pbNums" class="pb-numbox">${nums.map(numRow).join("")}</div><button type="button" class="btn" id="pbAddNum">再加一組號碼</button>`
+      +area("note","備註（服務時間、要按幾號、保單號碼放哪等）",r.note)
+      +input("url","網站",r.url,"url",'placeholder="https://"')
+      +(r.id?`<div class="crm-actions">${button("刪除這筆電話","phone-del:"+r.id,"danger")}</div>`:""),
+      async d=>{
+        const name=String(d.name||"").trim();
+        if(!name)throw Error("請輸入名稱");
+        const numbers=Object.keys(d).filter(k=>/^nn\d+$/.test(k)).sort((a,b)=>a.slice(2)-b.slice(2)).map(k=>({label:String(d["nl"+k.slice(2)]||"").trim(),number:String(d[k]||"").trim()})).filter(n=>n.number);
+        if(!numbers.length)throw Error("請至少輸入一個電話號碼");
+        await save([{...r,type:"labels",field:PHONE,label:name,name,category:String(d.category||"").trim()||"其他",numbers,note:String(d.note||"").trim(),url:String(d.url||"").trim()}]);
+        toast("已儲存");phonebook();
+      },()=>phonebook());
+    let n=nums.length;
+    $("#pbAddNum").onclick=()=>{$("#pbNums").insertAdjacentHTML("beforeend",numRow({label:"",number:""},n++));$("#pbNums .pb-numrow:last-child input").focus()};
+  }
   async function act(action) {
     const sep=action.indexOf(":"), verb=sep<0?action:action.slice(0,sep), value=sep<0?"":action.slice(sep+1);
     const [a,b]=value.split("~"), c=person(a);
@@ -813,6 +875,10 @@ const CRM = (() => {
       case "inbox":return showInbox();
       case "sync":return showMenu();
       case "graph":return graph();
+      case "phonebook":return phonebook();
+      case "phone-new":return phoneForm();
+      case "phone-edit":{const r=get("labels",a);if(r&&!r.deleted)return phoneForm(r);return phonebook()}
+      case "phone-del":{const r=get("labels",a);if(r&&confirm("確定刪除「"+r.name+"」這筆電話？")){await remove(r);toast("已刪除")}return phonebook()}
       case "merge":return mergeForm(c,person(b));
     }
   }

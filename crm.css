@@ -50,7 +50,7 @@ main.gutter .inner{padding-block:12px calc(145px + env(safe-area-inset-bottom,0p
 .crm-footer .dock{position:static;justify-content:flex-end;gap:8px;margin-bottom:10px}
 .crm-footer .fab{min-height:44px;padding:8px 14px;gap:4px;box-shadow:none}
 .crm-footer .fab span{background:transparent;color:inherit;width:auto;min-width:15px}
-.crm-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px 0 7px;border-top:1px solid var(--line)}
+.crm-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 0 7px;border-top:1px solid var(--line)}
 .crm-nav button{display:grid;justify-items:center;align-content:center;gap:1px;min-height:45px;padding:0;border:0;background:transparent;color:var(--muted);font-size:.78rem}
 .crm-nav button[aria-current=page]{color:var(--ink);font-weight:700}
 .crm-tagfield [aria-pressed=true]{background:var(--ind-bg);color:var(--ind-fg)}
@@ -105,3 +105,13 @@ main.gutter .inner{padding-block:12px calc(145px + env(safe-area-inset-bottom,0p
 #graphTools .crm-actions{align-items:end}
 
 .crm-duplicate{border:1px solid var(--line);border-left:3px solid var(--attention);border-radius:8px;padding:10px;display:grid;gap:8px}
+.pb-top{display:flex;gap:8px;align-items:center}.pb-top input{flex:1;min-width:0;min-height:44px}
+.pb-cat{margin:8px 0 0;font-size:.82rem;color:var(--muted);font-weight:700}
+.pb-row{display:grid;gap:7px}.pb-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.pb-head strong{font-size:1rem}
+.pb-edit{padding:5px 10px;font-size:.8rem}
+.pb-nums{display:grid;gap:6px}
+.pb-call{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:9px;min-height:46px;padding:7px 12px;border-radius:8px;background:var(--accent);color:var(--on-accent);text-decoration:none}
+.pb-call svg{width:19px;height:19px}.pb-call span{font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pb-call b{font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.pb-site{font-size:.82rem;color:var(--muted);overflow-wrap:anywhere}
+.pb-numbox{display:grid;gap:6px}.pb-numrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px}
+@media(min-width:650px){.crm-form>.pb-numbox,.crm-form>#pbAddNum{grid-column:1/-1}}
