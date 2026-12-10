@@ -790,7 +790,7 @@ const CRM = (() => {
     return html||blank(q?"找不到符合的電話":"還沒有常用電話。按「新增電話」把客服專線、公家機關電話存起來，之後在這裡一按就能撥出。");
   }
   function phonebook(q="") {
-    panel("常用電話",`<div class="pb-top"><input id="pbQ" type="search" placeholder="搜尋名稱、分類、號碼或地址" value="${esc(q)}" aria-label="搜尋常用電話">${button("新增電話","phone-new","primary")}</div><div id="pbList" class="crm-panel">${phoneList(q)}</div>`);
+    panel("常用電話",`<div class="pb-top"><input id="pbQ" type="search" placeholder="搜尋名稱、分類、號碼或地址" value="${esc(q)}" aria-label="搜尋常用電話">${button("新增電話","phone-new","primary")}</div><button type="button" class="btn pb-import" data-crm="phone-import">從網路資料匯入（貼上文字或截圖）</button><div id="pbList" class="crm-panel">${phoneList(q)}</div>`);
     const box=$("#pbQ");
     box.oninput=()=>{$("#pbList").innerHTML=phoneList(box.value)};
   }
@@ -816,6 +816,69 @@ const CRM = (() => {
       },()=>phonebook());
     let n=nums.length;
     $("#pbAddNum").onclick=()=>{$("#pbNums").insertAdjacentHTML("beforeend",numRow({label:"",number:""},n++));$("#pbNums .pb-numrow:last-child input").focus()};
+  }
+  // 從網路資料匯入：貼上網頁文字或截圖，AI 整理成常用電話（機構）或人脈名片（個人）
+  let importResult=null;
+  function phoneImport() {
+    importResult=null;
+    const canPaste=!!navigator.clipboard?.readText;
+    panel("從網路資料匯入",`<p class="hint">在網頁、Google 地圖上查到的資料，把整段文字複製貼在下面，或直接選截圖，AI 會幫你整理成電話、地址。一次貼好幾家也可以。</p>
+      <textarea id="piText" rows="7" placeholder="例：富邦人壽 客服專線 0800-009-888，地址：台北市大安區敦化南路一段108號…"></textarea>
+      <div class="crm-actions">${canPaste?`<button type="button" class="btn" id="piPaste">貼上剛複製的內容</button>`:""}<span class="btn filebtn">選擇截圖<input type="file" id="piShots" accept="image/*" multiple aria-label="選擇截圖"></span><span class="hint" id="piShotN"></span></div>
+      <div class="crm-actions"><button type="button" class="btn primary" id="piGo">開始整理</button>${button("返回","phonebook")}</div>
+      <div id="piOut" class="crm-panel"></div>`);
+    let shots=[];
+    if(canPaste)$("#piPaste").onclick=async()=>{try{const t=await navigator.clipboard.readText();if(t){const box=$("#piText");box.value=(box.value?box.value+"\n":"")+t}else toast("剪貼簿是空的")}catch(e){toast("無法讀取剪貼簿，請長按輸入框選「貼上」")}};
+    $("#piShots").onchange=e=>{shots=[...e.target.files].slice(0,4);$("#piShotN").textContent=shots.length?`已選 ${shots.length} 張截圖`:""};
+    $("#piGo").onclick=async()=>{
+      const text=$("#piText").value.trim(), go=$("#piGo"), out=$("#piOut");
+      if(!text&&!shots.length)return toast("請先貼上文字或選擇截圖");
+      if(!shots.length&&/^(https?:\/\/\S+\s*)+$/i.test(text))return toast("只有網址沒辦法讀到網頁內容，請複製網頁上的文字，或改用截圖");
+      go.disabled=true;go.textContent="整理中…";out.innerHTML=blank("AI 整理中，約 5 到 15 秒…");
+      try{importResult=await readWebInfo(text,shots);showImport();out.scrollIntoView({behavior:"smooth",block:"start"})}
+      catch(e){out.innerHTML=blank(e?.code==="ai-off"?"AI 整理需要網路，請確認連線後再試一次":"整理失敗："+(e?.message||e))}
+      finally{go.disabled=false;go.textContent="重新整理"}
+    };
+  }
+  const sameName=(a,b)=>norm(a).replace(/\s/g,"")===norm(b).replace(/\s/g,"");
+  function cleanPlace(p) {
+    const numbers=(Array.isArray(p.numbers)?p.numbers:[]).map(n=>({label:String(n?.label||"").trim(),number:String(n?.number||"").trim()})).filter(n=>n.number);
+    return {name:String(p.name||"").trim(),category:String(p.category||"").trim()||"其他",numbers,address:String(p.address||"").trim(),url:String(p.url||"").trim(),note:String(p.note||"").trim()};
+  }
+  function showImport() {
+    const places=importResult.places.map(cleanPlace).filter(p=>p.name&&(p.numbers.length||p.address));
+    const ppl=importResult.people.filter(p=>p&&(p.name||p.nameEn));
+    importResult.clean=places;
+    const placeHtml=places.map((p,i)=>{
+      const dup=phoneEntries().find(r=>sameName(r.name,p.name));
+      return `<label class="crm-row pi-row"><input type="checkbox" data-pi="${i}" checked><div><strong>${esc(p.name)}</strong> <span class="hint">${esc(p.category)}${dup?"・已存在，會合併進去":""}</span>`
+        +p.numbers.map(n=>`<div class="crm-text">${esc((n.label?n.label+"：":"")+n.number)}</div>`).join("")
+        +(p.address?`<div class="crm-text">${esc(p.address)}</div>`:"")+(p.note?`<div class="hint">${esc(p.note)}</div>`:"")+`</div></label>`;
+    }).join("");
+    const pplHtml=ppl.map((p,i)=>row(p.name||p.nameEn,[(p.orgs||[]).map(o=>[o?.name,o?.title].filter(Boolean).join(" ")).join("、"),p.phone,p.email].filter(Boolean).join("\n"),`<button type="button" class="btn" data-pi-person="${i}">建立人脈名片</button>`)).join("");
+    $("#piOut").innerHTML=(places.length?`<h3 class="pb-cat">機構電話・${places.length}</h3>${placeHtml}<button type="button" class="btn primary" id="piAdd">加入常用電話</button>`:"")
+      +(ppl.length?`<h3 class="pb-cat">個人・${ppl.length}</h3>${pplHtml}`:"")
+      ||blank("沒有找到電話或地址。可以多複製一些內容，或改用截圖再試一次。");
+    $("#piOut").querySelectorAll("[data-pi-person]").forEach(b=>b.onclick=()=>{
+      const p=ppl[+b.dataset.piPerson], arr=v=>Array.isArray(v)?v:[];
+      showForm(null,null,{name:String(p.name||""),nameEn:String(p.nameEn||""),orgs:arr(p.orgs).filter(o=>o&&(o.name||o.nameEn)).map(o=>({name:String(o.name||""),nameEn:String(o.nameEn||""),title:String(o.title||"")})),phone:String(p.phone||""),email:String(p.email||""),lineId:String(p.lineId||""),socials:arr(p.socials).filter(s=>s&&s.handle).map(s=>({platform:String(s.platform||"其他"),handle:String(s.handle)})),skills:arr(p.skills).map(String),notes:String(p.notes||"")});
+    });
+    const add=$("#piAdd");
+    const count=()=>{const n=$("#piOut").querySelectorAll("[data-pi]:checked").length;add.textContent=`加入常用電話（${n} 筆）`;add.disabled=!n};
+    if(add){$("#piOut").querySelectorAll("[data-pi]").forEach(c=>c.onchange=count);count();add.onclick=async()=>{
+      add.disabled=true;
+      try{
+        const chosen=[...$("#piOut").querySelectorAll("[data-pi]:checked")].map(c=>places[+c.dataset.pi]);
+        const rows=chosen.map(p=>{
+          const old=phoneEntries().find(r=>sameName(r.name,p.name));
+          if(!old)return {type:"labels",field:PHONE,label:p.name,...p};
+          const digits=n=>String(n.number).replace(/\D/g,"");
+          const numbers=[...(old.numbers||[]),...p.numbers.filter(n=>!(old.numbers||[]).some(o=>digits(o)===digits(n)))];
+          return {...old,numbers,address:old.address||p.address,url:old.url||p.url,note:old.note||p.note};
+        });
+        await save(rows);toast(`已加入 ${rows.length} 筆`);phonebook();
+      }catch(e){toast(e.message||"儲存失敗");add.disabled=false}
+    }}
   }
   async function act(action) {
     const sep=action.indexOf(":"), verb=sep<0?action:action.slice(0,sep), value=sep<0?"":action.slice(sep+1);
@@ -880,6 +943,7 @@ const CRM = (() => {
       case "graph":return graph();
       case "phonebook":return phonebook();
       case "phone-new":return phoneForm();
+      case "phone-import":return phoneImport();
       case "phone-edit":{const r=get("labels",a);if(r&&!r.deleted)return phoneForm(r);return phonebook()}
       case "phone-del":{const r=get("labels",a);if(r&&confirm("確定刪除「"+r.name+"」這筆電話？")){await remove(r);toast("已刪除")}return phonebook()}
       case "merge":return mergeForm(c,person(b));

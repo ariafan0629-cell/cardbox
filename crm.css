@@ -117,3 +117,6 @@ main.gutter .inner{padding-block:12px calc(145px + env(safe-area-inset-bottom,0p
 @media(min-width:650px){.crm-form>.pb-numbox,.crm-form>#pbAddNum{grid-column:1/-1}}
 .pb-addr{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:9px;min-height:44px;padding:7px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none}
 .pb-addr svg{width:19px;height:19px}.pb-addr span{font-size:.88rem;overflow-wrap:anywhere}.pb-addr b{font-size:.8rem;color:var(--muted);white-space:nowrap}
+.pb-import{width:100%}
+.pi-row{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;cursor:pointer}.pi-row input{width:20px;height:20px;margin-top:2px}
+#piText{width:100%;min-height:140px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}

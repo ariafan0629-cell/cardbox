@@ -284,7 +284,7 @@ html,body{overflow-x:hidden;max-width:100%}
 .toast{position:fixed;z-index:80!important;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));background:var(--black);color:var(--on-black);padding:9px 16px;border-radius:8px;z-index:40;font-size:.88rem;border:1px solid #3a3e45}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .22s ease-out}@keyframes up{from{opacity:.4;translate:0 24px}to{opacity:1;translate:0 0}}}
 </style>
-<link rel="stylesheet" href="crm.css?v=43">
+<link rel="stylesheet" href="crm.css?v=44">
 </head>
 <body>
 <header class="brand gutter">
@@ -329,7 +329,7 @@ html,body{overflow-x:hidden;max-width:100%}
 <section id="sheet" class="sheet" hidden role="dialog" aria-modal="true"></section>
 <div id="toast" class="toast" hidden role="status"></div>
 
-<script src="crm.js?v=43"></script>
+<script src="crm.js?v=44"></script>
 <script>
 const INDUSTRIES=["科技／軟體","製造／電子","金融／保險","行銷／廣告","設計／創意","餐飲／食品","零售／電商","教育","醫療／健康","不動產／建築","法律／會計","政府／公部門","學生／學術","其他"];
 const PLATFORMS=["LINE","Instagram","Facebook","Threads","LinkedIn","X","YouTube","TikTok","GitHub","網站","其他"];
@@ -565,6 +565,9 @@ async function readCard(blobs){
   const prompt=`${parts.length>1?`這 ${parts.length} 張照片是同一個人的名片（可能是正反面或不同公司的名片），請合併成一份資料。`:"這是一張名片照片。"}請讀出上面的資訊，只回傳一個 JSON 物件，不要其他文字。欄位：
 {"name":"中文姓名","nameEn":"英文姓名","orgs":[{"name":"公司或組織中文名","nameEn":"英文名稱","title":"職稱"}],"phone":"手機或電話（優先手機）","email":"","lineId":"LINE ID","socials":[{"platform":"Instagram|Facebook|Threads|LinkedIn|X|YouTube|TikTok|GitHub|網站|其他","handle":"帳號或網址"}],"industries":["產業"],"skills":["專業技能"],"birthday":"名片上有印生日才填，格式 YYYY-MM-DD，不知道年份用 0000-MM-DD"}
 規則：QR Code 會由程式另外讀取，你不用解讀；看不到的欄位給空字串或空陣列；不要編造名片上沒有的聯絡資料。名片上有多個公司或組織就列多筆。industries 優先從這些選：${inds}，都不合適才自己寫一個簡短的產業名；skills 從職稱與業務內容推測 2 到 4 個，用繁體中文。網址放在 socials 的「網站」。`;
+  return aiJSON(prompt,parts);
+}
+async function aiJSON(prompt,parts=[]){
   let lastErr;
   for(const model of AI_MODELS){
     try{
@@ -575,6 +578,18 @@ async function readCard(blobs){
     }catch(e){lastErr=e;if(!/not.?found|404|unsupported|deprecat/i.test(String(e?.message||e)))break}
   }
   throw lastErr;
+}
+/* 從網路上複製的文字或截圖，整理出機構電話與人物資料 */
+async function readWebInfo(text,blobs=[]){
+  if(!aiReady)await Promise.race([aiInit,new Promise(r=>setTimeout(r,20000))]);
+  if(!aiReady)throw {code:"ai-off"};
+  const parts=await Promise.all(blobs.slice(0,4).map(async b=>({inlineData:{mimeType:"image/jpeg",data:(await toDataURL(await shrink(b,1600,.85))).split(",")[1]}})));
+  const prompt=`下面是使用者從網路上查到的資料（${text?"複製的文字":""}${text&&parts.length?"與":""}${parts.length?"網頁或地圖截圖":""}）。請找出裡面所有的「機構／公司／店家／公家單位」聯絡資料，以及「個人」聯絡資料，只回傳一個 JSON 物件，不要其他文字：
+{"places":[{"name":"機構名稱（含分店或單位名，例如：富邦人壽 客服中心、台北市中山區戶政事務所）","category":"客服|銀行・保險|政府機關|醫療|生活服務|交通|其他 擇一，都不合適可寫簡短分類","numbers":[{"label":"號碼用途，例如 客服專線、總機、理賠、傳真","number":"電話號碼，保留原本格式與分機"}],"address":"完整地址","url":"官方網站","note":"服務時間、營業時間等實用資訊，簡短"}],
+"people":[{"name":"中文姓名","nameEn":"英文姓名","orgs":[{"name":"公司或組織","nameEn":"","title":"職稱"}],"phone":"","email":"","lineId":"","socials":[{"platform":"Instagram|Facebook|Threads|LinkedIn|X|YouTube|TikTok|GitHub|網站|其他","handle":"帳號或網址"}],"skills":["專業技能"],"notes":"簡短備註"}]}
+規則：只使用資料中真的出現的電話、地址、網址，絕對不要自己補或猜；沒有的欄位給空字串或空陣列；同一機構的多支電話放在同一筆的 numbers；不同分店或單位各自一筆；傳真號碼 label 要寫「傳真」；廣告、評論、無關的連結不要列；用繁體中文。${text?"\n\n資料內容：\n"+text.slice(0,20000):""}`;
+  const r=await aiJSON(prompt,parts)||{};
+  return {places:Array.isArray(r.places)?r.places:[],people:Array.isArray(r.people)?r.people:[]};
 }
 async function startCloud(u){
   if(cloud?.uid!==u.uid){closeSheet();clearShell();clearTimeout(shellTimer);cards=[];memos=[];renderInbox();render()}
@@ -1219,7 +1234,7 @@ function showMenu(){
     <span class="btn filebtn">從備份檔還原<input id="mImport" type="file" accept="application/json,.json" aria-label="從備份檔還原"></span>
     <button class="btn" type="button" id="mCSV">匯出成 Excel 可開的 CSV</button>
   </div>
-  <p class="hint">目前共 ${cards.length} 張名片、${memos.length} 則待整理速記。備份會一起存。</p><p class="hint">名片盒版本 v43</p>`);
+  <p class="hint">目前共 ${cards.length} 張名片、${memos.length} 則待整理速記。備份會一起存。</p><p class="hint">名片盒版本 v44</p>`);
   $("#mMine").onclick=openMine;wireSync();$("#mExport").onclick=exportBackup;$("#mCSV").onclick=exportCSV;
   $("#mImport").onchange=e=>{const f=e.target.files?.[0];if(f)importBackup(f).catch(err=>toast(err.message||"還原失敗"))};
 }
