@@ -497,9 +497,8 @@ const CRM = (() => {
   const dotTones={green:"#4fae73",red:"#e0606a",teal:"#4fb3a6",blue:"#6aa0dc",purple:"#a77ad0",amber:"#e3a650",neutral:"#e08a4f"};
   function graph(selected="", editing=false) {
     pagePanel("graph","人脈網",`<p class="hint" id="crmGraphLabel"></p>
-      <div id="crmGraph" class="crm-graph net"><canvas aria-hidden="true"></canvas><div class="net-head"><button type="button" class="net-close" aria-label="離開全螢幕">×</button><div><strong>人脈網</strong><small>誰跟誰有關係</small></div></div><div class="net-pop" hidden></div></div>
+      <div id="crmGraph" class="crm-graph net"><canvas aria-hidden="true"></canvas><div class="net-head"><button type="button" class="net-close" aria-label="離開全螢幕">×</button><div><strong>人脈網</strong><small>誰跟誰有關係</small></div></div><div class="net-pop" hidden></div><div class="net-tools"><button type="button" data-crm="graph-in" aria-label="放大" title="放大"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg></button><button type="button" data-crm="graph-out" aria-label="縮小" title="縮小"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/></svg></button><button type="button" data-crm="graph-reset" aria-label="重設視角" title="重設視角"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button><button type="button" id="graphFull" aria-label="全螢幕" title="全螢幕"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="net-exp" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="net-col" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button></div></div>
       <div class="graph-legend"><span class="net-key-hub">大圓：分組</span><span class="net-key-dot">小點：人脈</span>${Object.values(lineKinds).map(([label,color])=>`<span style="--legend-color:${color}">${label}</span>`).join("")}<span class="graph-dotted">名片介紹人</span></div>
-      <div class="crm-actions net-zoom">${button("放大","graph-in")}${button("縮小","graph-out")}${button("重設視角","graph-reset")}<button type="button" class="btn" id="graphFull">全螢幕</button></div>
       <div id="crmGraphLinks" class="crm-actions"></div>
 
       <form id="crmGraphFilters" class="crm-form">${select("group","分組方式",Object.entries(groupKinds).map(([k,[l]])=>[k,l]),editing?"event":graphGroupBy,null)}${select("industry","產業",allIndustries(),"","全部")}${select("rel","關係",unique([...relationships,...cards.flatMap(c=>info(c).relationships||[])]),"","全部")}${select("event","專案或活動",list("events").map(r=>[r.id,r.name]),selected,"全部人脈")}</form>
@@ -745,8 +744,8 @@ const CRM = (() => {
       if(on){stage.replaceWith(home);document.body.append(stage)}else{home.replaceWith(stage)}
       stage.classList.toggle("net-full",on);document.documentElement.classList.toggle("net-lock",on);fit();fitView();
     };
-    $("#graphFull").onclick=()=>setFull(true);
-    stage.querySelector(".net-close").onclick=()=>setFull(false);
+    const fullBtn=$("#graphFull");fullBtn.onclick=()=>{const on=!stage.classList.contains("net-full");setFull(on);fullBtn.setAttribute("aria-label",on?"離開全螢幕":"全螢幕");fullBtn.title=fullBtn.getAttribute("aria-label")};
+    stage.querySelector(".net-close").onclick=()=>{setFull(false);fullBtn.setAttribute("aria-label","全螢幕");fullBtn.title="全螢幕"};
     pop.onclick=e=>{if(e.target.closest("[data-crm]"))setFull(false)};
 
     filters.onchange=()=>{try{if(!editing){graphGroupBy=groupSel.value;localStorage.setItem("cardbox.graphBy",graphGroupBy)}}catch(e){}focus=null;hidePop();editMode();build()};
@@ -783,7 +782,7 @@ const CRM = (() => {
       }catch(err){toast(err.message);saveButton.disabled=false}
     };
     for(const [action,handler] of [["in",()=>zoomAt(1.25)],["out",()=>zoomAt(.8)],["reset",()=>{const me=byId.get("me");if(me){me.x=me.y=0}fitView()}]])
-      $("#sheet [data-crm=graph-"+action+"]").onclick=handler;
+      stage.querySelector("[data-crm=graph-"+action+"]").onclick=handler;
     fit();build();requestAnimationFrame(frame);
   }
   function duplicateReasons(a,b) {

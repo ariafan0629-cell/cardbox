@@ -140,7 +140,13 @@ html.net-lock,html.net-lock body{overflow:hidden}
 .sheet.as-page{top:calc(env(safe-area-inset-top,0px) + var(--brand-h,72px));bottom:0;left:0;right:0;width:auto;max-height:none;transform:none;translate:none;border-radius:0;z-index:5;animation:none;box-shadow:none;
   padding-top:10px;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));padding-left:max(16px,calc((100% - 760px)/2),env(safe-area-inset-left,0px));padding-right:max(16px,calc((100% - 760px)/2),env(safe-area-inset-right,0px))}
 .sheet.as-page.is-root .sheet-head .x{display:none}
-.sheet.as-page .sheet-head{position:sticky;top:-10px;z-index:3;background:var(--surface);margin-inline:-4px;padding:8px 4px;margin-top:-8px}
+.sheet.as-page .sheet-head{position:sticky;top:-10px;z-index:6;background:var(--surface);margin-inline:-4px;padding:8px 4px;margin-top:-8px}
 html.on-page .crm-footer .dock{display:none}
 html.on-page .crm-footer{z-index:7}
 html.on-page .brand{position:fixed;z-index:8;top:env(safe-area-inset-top,0px);left:0;right:0}
+.net-tools{position:absolute;z-index:4;top:10px;right:10px;display:flex;flex-direction:column;gap:6px}
+.net-full .net-tools{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right))}
+.net-tools button{width:38px;height:38px;display:grid;place-items:center;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(28,33,40,.82);color:#e9ecf1;cursor:pointer}
+.net-tools button:active{background:rgba(60,68,78,.9)}
+.net-tools svg{width:19px;height:19px}
+.net-tools .net-col{display:none}.net-full .net-tools .net-exp{display:none}.net-full .net-tools .net-col{display:inline}
