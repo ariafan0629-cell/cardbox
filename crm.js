@@ -192,6 +192,16 @@ const CRM = (() => {
   const row = (title,detail="",actions="") => `<article class="crm-row"><strong>${esc(title)}</strong>${detail?`<div class="crm-text">${esc(detail)}</div>`:""}${actions?`<div class="crm-actions">${actions}</div>`:""}</article>`;
   const blank = text => `<p class="hint">${esc(text)}</p>`;
   const link = c => c?button(name(c),"person:"+c.id):"";
+  // 底部選單的分頁：整頁顯示（不是彈出視窗）
+  const tabNames=["events","tasks","phonebook","graph"];
+  function setTab(tab) {
+    pageTab=tab;
+    document.documentElement.classList.toggle("on-page",!!tab);
+    document.querySelectorAll(".crm-nav button").forEach(b=>{if((b.dataset.crm===(tab||"clear")))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+  }
+  function pagePanel(tab,title,html) {
+    setTab(tab);panel(title,html);sheetRoot=true;$("#sheet").classList.add("is-root");
+  }
   function panel(title,html) {
     openSheet(`<div class="sheet-head"><h2>${esc(title)}</h2><button class="x" type="button" data-close aria-label="關閉">×</button></div><div class="crm-panel">${html}</div>`);
   }
@@ -342,7 +352,7 @@ const CRM = (() => {
     const today=now(), day=new Date(today+"T12:00").getDay(), sunday=addDays(today,(7-day)%7);
     const group=t=>t.status==="已完成"?"已完成":!t.date?"未排日期":t.date<today?"逾期":t.date===today?"今日":t.date<=sunday?"本週":"未來";
     const all=list("tasks").sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")||["高","一般","低"].indexOf(a.priority)-["高","一般","低"].indexOf(b.priority));
-    panel("待辦事項",button("新增待辦","task-new","primary")+button("匯出未完成待辦 ICS","ics-all")+
+    pagePanel("tasks","待辦事項",button("新增待辦","task-new","primary")+button("匯出未完成待辦 ICS","ics-all")+
       ["逾期","今日","本週","未來","未排日期","已完成"].map(k=>section(k,all.filter(t=>group(t)===k).map(t=>taskRow(t)).join(""),k!=="已完成")).join("")+
       (all.length?"":blank("目前沒有待辦事項")));
   }
@@ -376,7 +386,7 @@ const CRM = (() => {
       async d=>{if(!d.name.trim())throw Error("請輸入活動名稱");const [r]=await save([{...e,...d,name:d.name.trim(),type:"events"}]);eventPage(r.id)},events);
   }
   function events() {
-    panel("活動",button("新增活動","event-new","primary")+ (list("events").sort((a,b)=>b.date.localeCompare(a.date)).map(e=>
+    pagePanel("events","活動",button("新增活動","event-new","primary")+ (list("events").sort((a,b)=>b.date.localeCompare(a.date)).map(e=>
       row(e.name,[e.date,e.location,e.host].filter(Boolean).join("・"),button("查看活動","event:"+e.id))).join("")||blank("目前沒有活動")));
   }
   function memberRecord(eventId,contactId,isNew=false) {
@@ -485,7 +495,7 @@ const CRM = (() => {
   const groupKinds={industry:["依產業","#d9894a"],event:["依專案／活動","#5fb8a6"],rel:["依關係","#9a86e0"]};
   const dotTones={green:"#4fae73",red:"#e0606a",teal:"#4fb3a6",blue:"#6aa0dc",purple:"#a77ad0",amber:"#e3a650",neutral:"#e08a4f"};
   function graph(selected="", editing=false) {
-    panel("人脈網",`<p class="hint" id="crmGraphLabel"></p>
+    pagePanel("graph","人脈網",`<p class="hint" id="crmGraphLabel"></p>
       <div id="crmGraph" class="crm-graph net"><canvas aria-hidden="true"></canvas><div class="net-head"><button type="button" class="net-close" aria-label="離開全螢幕">×</button><div><strong>人脈網</strong><small>誰跟誰有關係</small></div></div><div class="net-pop" hidden></div></div>
       <div class="graph-legend"><span class="net-key-hub">大圓：分組</span><span class="net-key-dot">小點：人脈</span>${Object.values(lineKinds).map(([label,color])=>`<span style="--legend-color:${color}">${label}</span>`).join("")}<span class="graph-dotted">名片介紹人</span></div>
       <div class="crm-actions net-zoom">${button("放大","graph-in")}${button("縮小","graph-out")}${button("重設視角","graph-reset")}<button type="button" class="btn" id="graphFull">全螢幕</button></div>
@@ -939,7 +949,7 @@ const CRM = (() => {
     return html||blank(q?"找不到符合的電話":"還沒有常用電話。按「新增電話」把客服專線、公家機關電話存起來，之後在這裡一按就能撥出。");
   }
   function phonebook(q="") {
-    panel("常用電話",`<div class="pb-top"><input id="pbQ" type="search" placeholder="搜尋名稱、分類、號碼或地址" value="${esc(q)}" aria-label="搜尋常用電話">${button("新增電話","phone-new","primary")}</div><button type="button" class="btn pb-import" data-crm="phone-import">從網路資料匯入（貼上文字或截圖）</button><div id="pbList" class="crm-panel">${phoneList(q)}</div>`);
+    pagePanel("phonebook","常用電話",`<div class="pb-top"><input id="pbQ" type="search" placeholder="搜尋名稱、分類、號碼或地址" value="${esc(q)}" aria-label="搜尋常用電話">${button("新增電話","phone-new","primary")}</div><button type="button" class="btn pb-import" data-crm="phone-import">從網路資料匯入（貼上文字或截圖）</button><div id="pbList" class="crm-panel">${phoneList(q)}</div>`);
     const box=$("#pbQ");
     box.oninput=()=>{$("#pbList").innerHTML=phoneList(box.value)};
   }
@@ -1034,7 +1044,7 @@ const CRM = (() => {
     const [a,b]=value.split("~"), c=person(a);
     const back=b?()=>openPerson(a):taskPage, task=()=>get("tasks",b||a);
     switch(verb){
-      case "clear":return reset();
+      case "clear":setTab("");closeSheet();return reset();
       case "month":return reset(true);
       case "filters":return openFilters();
       case "person":return openPerson(a);
@@ -1110,6 +1120,6 @@ const CRM = (() => {
       return k==="introducer"?person(v)?name(person(v)):"":Array.isArray(v)?v.join("、"):typeof v==="boolean"?v?"是":"否":v;
     }]),["最後聯繫日期",last],["未完成待辦數",c=>activeTasks().filter(r=>r.contactId===c.id).length]];
   }
-  return {connect,migrate,backup,restore,matches,search,compare,home,info,profileFields,profileChanges,rememberProfileLabels,bindProfileFields,lastContactLabel,detail,section,orgHistory,memoPicker,removeContact,finishEventContact,eventPage,eventPrefill,csvColumns,duplicateCandidates,duplicateWarning,reviewDuplicates,button,canCache:()=>!Object.values(filters).some(Boolean)&&sort==="added"};
+  return {openTab:tab=>({events,tasks:taskPage,phonebook,graph})[tab]?.(),connect,migrate,backup,restore,matches,search,compare,home,info,profileFields,profileChanges,rememberProfileLabels,bindProfileFields,lastContactLabel,detail,section,orgHistory,memoPicker,removeContact,finishEventContact,eventPage,eventPrefill,csvColumns,duplicateCandidates,duplicateWarning,reviewDuplicates,button,canCache:()=>!Object.values(filters).some(Boolean)&&sort==="added"};
 })();
 

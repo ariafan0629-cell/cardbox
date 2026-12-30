@@ -284,7 +284,7 @@ html,body{overflow-x:hidden;max-width:100%}
 .toast{position:fixed;z-index:80!important;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));background:var(--black);color:var(--on-black);padding:9px 16px;border-radius:8px;z-index:40;font-size:.88rem;border:1px solid #3a3e45}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .22s ease-out}@keyframes up{from{opacity:.4;translate:0 24px}to{opacity:1;translate:0 0}}}
 </style>
-<link rel="stylesheet" href="crm.css?v=45">
+<link rel="stylesheet" href="crm.css?v=46">
 </head>
 <body>
 <header class="brand gutter">
@@ -329,7 +329,7 @@ html,body{overflow-x:hidden;max-width:100%}
 <section id="sheet" class="sheet" hidden role="dialog" aria-modal="true"></section>
 <div id="toast" class="toast" hidden role="status"></div>
 
-<script src="crm.js?v=45"></script>
+<script src="crm.js?v=46"></script>
 <script>
 const INDUSTRIES=["科技／軟體","製造／電子","金融／保險","行銷／廣告","設計／創意","餐飲／食品","零售／電商","教育","醫療／健康","不動產／建築","法律／會計","政府／公部門","學生／學術","其他"];
 const PLATFORMS=["LINE","Instagram","Facebook","Threads","LinkedIn","X","YouTube","TikTok","GitHub","網站","其他"];
@@ -676,8 +676,11 @@ async function doReload(){
 /* ---------- sheet ---------- */
 let sheetCleanup=null;
 function cleanupSheet(){const cleanup=sheetCleanup;sheetCleanup=null;cleanup?.()}
-function openSheet(html){cleanupSheet();const s=$("#sheet");s.innerHTML=html;s.hidden=false;$("#scrim").hidden=false;s.scrollTop=0;s.querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet)}
-function closeSheet(){cleanupSheet();$("#sheet").hidden=true;$("#scrim").hidden=true;$("#sheet").innerHTML=""}
+/* pageTab：目前開著底部選單的哪一頁（活動／待辦／電話／人脈網），這時視窗改成整頁顯示 */
+let pageTab="", sheetRoot=false;
+function openSheet(html){cleanupSheet();const s=$("#sheet");s.innerHTML=html;s.hidden=false;s.classList.toggle("as-page",!!pageTab);s.classList.remove("is-root");sheetRoot=false;$("#scrim").hidden=!!pageTab;s.scrollTop=0;s.querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet)}
+function closeSheet(){if(pageTab&&!sheetRoot&&typeof CRM!=="undefined"&&CRM.openTab){CRM.openTab(pageTab);return}
+  cleanupSheet();const s=$("#sheet");s.hidden=true;s.classList.remove("as-page","is-root");$("#scrim").hidden=true;s.innerHTML=""}
 $("#scrim").onclick=closeSheet;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#sheet").hidden)closeSheet()});
 
@@ -1234,7 +1237,7 @@ function showMenu(){
     <span class="btn filebtn">從備份檔還原<input id="mImport" type="file" accept="application/json,.json" aria-label="從備份檔還原"></span>
     <button class="btn" type="button" id="mCSV">匯出成 Excel 可開的 CSV</button>
   </div>
-  <p class="hint">目前共 ${cards.length} 張名片、${memos.length} 則待整理速記。備份會一起存。</p><p class="hint">名片盒版本 v45</p>`);
+  <p class="hint">目前共 ${cards.length} 張名片、${memos.length} 則待整理速記。備份會一起存。</p><p class="hint">名片盒版本 v46</p>`);
   $("#mMine").onclick=openMine;wireSync();$("#mExport").onclick=exportBackup;$("#mCSV").onclick=exportCSV;
   $("#mImport").onchange=e=>{const f=e.target.files?.[0];if(f)importBackup(f).catch(err=>toast(err.message||"還原失敗"))};
 }

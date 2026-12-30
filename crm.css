@@ -136,3 +136,10 @@ html.net-lock,html.net-lock body{overflow:hidden}
 .net-key-hub::before,.net-key-dot::before{border:0!important;width:12px!important;height:12px;border-radius:50%;background:#1a1612;box-shadow:inset 0 0 0 1.5px #d9894a}
 .net-key-dot::before{width:7px!important;height:7px;background:#e08a4f;box-shadow:none}
 .net-list-title{width:100%;font-size:.86rem}
+/* 底部選單的功能改成整頁 */
+.sheet.as-page{top:0;bottom:0;left:0;right:0;width:auto;max-height:none;transform:none;translate:none;border-radius:0;z-index:5;animation:none;box-shadow:none;
+  padding-top:calc(10px + env(safe-area-inset-top,0px));padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));padding-left:max(16px,calc((100% - 760px)/2),env(safe-area-inset-left,0px));padding-right:max(16px,calc((100% - 760px)/2),env(safe-area-inset-right,0px))}
+.sheet.as-page.is-root .sheet-head .x{display:none}
+.sheet.as-page .sheet-head{position:sticky;top:calc(-10px - env(safe-area-inset-top,0px));z-index:3;background:var(--surface);margin-inline:-4px;padding:8px 4px;margin-top:-8px}
+html.on-page .crm-footer .dock{display:none}
+html.on-page .crm-footer{z-index:7}
