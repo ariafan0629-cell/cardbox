@@ -196,6 +196,7 @@ const CRM = (() => {
   const tabNames=["events","tasks","phonebook","graph"];
   function setTab(tab) {
     pageTab=tab;
+    const brand=document.querySelector(".brand");if(brand)document.documentElement.style.setProperty("--brand-h",brand.offsetHeight+"px");
     document.documentElement.classList.toggle("on-page",!!tab);
     document.querySelectorAll(".crm-nav button").forEach(b=>{if((b.dataset.crm===(tab||"clear")))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   }

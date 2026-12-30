@@ -137,9 +137,10 @@ html.net-lock,html.net-lock body{overflow:hidden}
 .net-key-dot::before{width:7px!important;height:7px;background:#e08a4f;box-shadow:none}
 .net-list-title{width:100%;font-size:.86rem}
 /* 底部選單的功能改成整頁 */
-.sheet.as-page{top:0;bottom:0;left:0;right:0;width:auto;max-height:none;transform:none;translate:none;border-radius:0;z-index:5;animation:none;box-shadow:none;
-  padding-top:calc(10px + env(safe-area-inset-top,0px));padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));padding-left:max(16px,calc((100% - 760px)/2),env(safe-area-inset-left,0px));padding-right:max(16px,calc((100% - 760px)/2),env(safe-area-inset-right,0px))}
+.sheet.as-page{top:calc(env(safe-area-inset-top,0px) + var(--brand-h,72px));bottom:0;left:0;right:0;width:auto;max-height:none;transform:none;translate:none;border-radius:0;z-index:5;animation:none;box-shadow:none;
+  padding-top:10px;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));padding-left:max(16px,calc((100% - 760px)/2),env(safe-area-inset-left,0px));padding-right:max(16px,calc((100% - 760px)/2),env(safe-area-inset-right,0px))}
 .sheet.as-page.is-root .sheet-head .x{display:none}
-.sheet.as-page .sheet-head{position:sticky;top:calc(-10px - env(safe-area-inset-top,0px));z-index:3;background:var(--surface);margin-inline:-4px;padding:8px 4px;margin-top:-8px}
+.sheet.as-page .sheet-head{position:sticky;top:-10px;z-index:3;background:var(--surface);margin-inline:-4px;padding:8px 4px;margin-top:-8px}
 html.on-page .crm-footer .dock{display:none}
 html.on-page .crm-footer{z-index:7}
+html.on-page .brand{position:fixed;z-index:8;top:env(safe-area-inset-top,0px);left:0;right:0}
