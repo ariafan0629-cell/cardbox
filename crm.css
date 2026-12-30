@@ -120,3 +120,19 @@ main.gutter .inner{padding-block:12px calc(145px + env(safe-area-inset-bottom,0p
 .pb-import{width:100%}
 .pi-row{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;cursor:pointer}.pi-row input{width:20px;height:20px;margin-top:2px}
 #piText{width:100%;min-height:140px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+/* 人脈網：深色網路圖 */
+.crm-graph.net{height:min(68vh,520px);background:#0c0f13 radial-gradient(circle at 50% 42%,#18202a 0,#0c0f13 70%);border-color:#1f262e;cursor:grab}
+.crm-graph.net::before{content:'';position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1.2px);background-size:22px 22px;pointer-events:none}
+.crm-graph.net canvas{position:absolute;inset:0;width:100%;height:100%}
+.net-head{display:none}
+.crm-graph.net-full{position:fixed;inset:0;z-index:60;height:100dvh;border:0;border-radius:0}
+.net-full .net-head{display:flex;gap:12px;align-items:center;position:absolute;z-index:2;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));color:#eef0f4;pointer-events:none}
+.net-head strong{display:block;font-size:1.05rem}.net-head small{color:#9aa3ae;font-size:.82rem}
+.net-close{pointer-events:auto;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(40,46,54,.8);color:#fff;font-size:1.5rem;line-height:1}
+html.net-lock,html.net-lock body{overflow:hidden}
+.net-pop{position:absolute;z-index:3;transform:translate(-50%,calc(-100% - 14px));min-width:150px;max-width:220px;display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:rgba(22,26,32,.96);border:1px solid rgba(255,255,255,.14);color:#eef0f4;box-shadow:0 8px 24px rgba(0,0,0,.4);text-align:center}
+.net-pop.below{transform:translate(-50%,14px)}
+.net-pop small{color:#a8b0bb;font-size:.78rem;overflow-wrap:anywhere}.net-pop .btn{margin-top:4px;padding:6px 10px;font-size:.82rem}
+.net-key-hub::before,.net-key-dot::before{border:0!important;width:12px!important;height:12px;border-radius:50%;background:#1a1612;box-shadow:inset 0 0 0 1.5px #d9894a}
+.net-key-dot::before{width:7px!important;height:7px;background:#e08a4f;box-shadow:none}
+.net-list-title{width:100%;font-size:.86rem}
